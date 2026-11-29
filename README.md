@@ -1,96 +1,37 @@
 # PhysTTA
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
-[![Research](https://img.shields.io/badge/research-chest%20radiography-1f4f78.svg)](https://doi.org/10.52167/1609-1817-2026-144-3-300-312)
+PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 
-PhysTTA is a research codebase for studying how chest X-ray models behave under acquisition and image-processing shifts. It combines controlled technical interventions, representation-level concept erasure, reliability metrics, calibration, fairness checks, and decision policies in one reproducible pipeline.
+This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). The current experiments and configurations postdate the publication.
 
-This repository is an ongoing research extension of the published study [*Reliability and Decision Support of Artificial Intelligence in Chest Radiography under Technical Image Shifts*](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). It is not the exact archival code snapshot used for that publication.
+## What it evaluates
 
-![PhysTTA study architecture](docs/assets/architecture.png)
+- Sensitivity to simulated technical shifts and the quality of matched image pairs.
+- Linear, kernel, steering, and task-preserving methods for removing acquisition information from model representations.
+- Discrimination, calibration, and underdiagnosis across groups, along with uncertainty and selective prediction.
+- Shift-aware decision policies and frozen external evaluation.
 
-## Research question
+[![Study diagram showing the technical shift, model evaluation, and decision-policy paths](docs/assets/architecture.png)](docs/assets/architecture.png)
 
-Can a model become less sensitive to technical acquisition conditions without losing clinically useful signal?
+The simulated shifts approximate changes in image space. Compare them with real acquisition variability before drawing conclusions about robustness. PhysTTA is for research use only.
 
-PhysTTA treats acquisition context as a measurable nuisance variable and evaluates four things together:
+## Getting started
 
-- invariance under controlled interventions;
-- clean and worst-group clinical performance;
-- underdiagnosis and calibration gaps;
-- selective prediction, policy harm, and regret.
-
-The controlled shifts are approximate image-space interventions for stress testing. They are not a substitute for real paired acquisitions or a claim of exact X-ray physics.
-
-## What is included
-
-- Deterministic technical-shift simulation and realism calibration.
-- Linear, kernel, steering, and task-preserving representation erasers.
-- Paired causal diagnostics and technical-pair quality gates.
-- AUROC/AUPRC, calibration, fairness, selective-risk, and uncertainty metrics.
-- Shift identification and decision-theoretic safety policies.
-- Dataset adapters for MIMIC-CXR, CheXpert, NIH ChestX-ray14, PadChest, and VinDr-CXR metadata.
-- Reproducibility manifests, artifact fingerprints, and frozen external evaluation.
-- Unit, contract, and smoke tests for the public scientific core.
-
-## Repository map
-
-```text
-phystta/
-  causal/          paired estimands and confounding diagnostics
-  data/            indexing, harmonization, DICOM checks, and splits
-  intervention/    probes, erasers, online adaptation, and certificates
-  metrics/         clinical, causal, calibration, fairness, and risk metrics
-  models/          encoder factory and frozen-head contracts
-  safety/          shift identification, recalibration, and policies
-  shifts/          controlled interventions and realism calibration
-  monitoring/      post-deployment shift-monitor simulation
-scripts/           reproducible training and evaluation entrypoints
-configs/           public, paper-tier, external, and model-family examples
-tests/             scientific-core tests
-```
-
-The full data flow and artifact boundaries are documented in [docs/dataflow_map.md](docs/dataflow_map.md) and [docs/reprovenance_contract.md](docs/reprovenance_contract.md).
-
-## Quick start
-
-Create an environment with Python 3.10 or newer:
+From a repository checkout, use Python 3.10 or newer.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e ".[test]"
-pytest
-```
-
-List the available pipeline entrypoints:
-
-```bash
+python -m pip install -e .
 phystta list
+phystta run public-mainline -- --help
 ```
 
-Generate small test fixtures and preview the stages of the open-data pipeline. These commands are independent and neither downloads clinical data:
+The CLI lists the available pipelines. The `public-mainline` entry point runs the bounded public MIMIC-CXR acquisition-context workflow. For a small synthetic fixture, use `python scripts/make_minicxr_dataset.py --out_dir data/minicxr --n_patients 32`. Install with `python -m pip install -e ".[full]"` for the optional model integrations.
 
-```bash
-python scripts/make_minicxr_dataset.py --out_dir data/minicxr --n_patients 32
-phystta run paper-suite -- \
-  --config configs/representation_surgery_open.yaml \
-  --eraser outputs/example/eraser.pt \
-  --out_dir outputs/example/paper_suite \
-  --dry_run
-```
+Obtain datasets under their own access terms. For supported datasets and the fields needed for each evaluation, see the [dataset guide](docs/public_dataset_capabilities.md) and [label harmonization rules](docs/external_label_harmonization.md).
 
-For model-family and VLM experiments, install the optional integrations:
-
-```bash
-pip install -e ".[full,test]"
-```
-
-## Public-data workflow
-
-PhysTTA does not redistribute images or protected metadata. After obtaining a dataset under its own terms, normalize its metadata and build a deterministic index:
+For example, from the checkout, prepare CheXpert metadata and build an index with:
 
 ```bash
 python scripts/prepare_open_cxr_metadata.py chexpert \
@@ -103,36 +44,16 @@ python scripts/build_data_index.py \
   --set_config
 ```
 
-Dataset capabilities and label harmonization rules are documented in [docs/public_dataset_capabilities.md](docs/public_dataset_capabilities.md) and [docs/external_label_harmonization.md](docs/external_label_harmonization.md).
-
 ## Reproducibility
 
-- Patient-level grouping is required for train/calibration/test splits.
-- Label columns are explicitly allow-listed; automatic label discovery is disabled.
-- Shift application is deterministic for an image, shift type, intensity, and seed.
-- Model, preprocessing, config, index, and eraser fingerprints are checked before evaluation.
-- External evaluation is frozen: no threshold or policy retuning on the external set.
-- Paper-tier configurations disable runtime downloads and require pinned local artifacts.
+Splits are grouped by patient. The pipeline records fingerprints for the model, preprocessing, configuration, index, and eraser. External evaluation keeps thresholds and policies fixed.
 
-The container image uses a CUDA-enabled PyTorch base and the pinned [requirements.lock](requirements.lock):
+- [Pipeline data flow](docs/dataflow_map.md)
+- [Technical shift definitions](docs/shift_physics_semantics.md)
+- [Artifact and provenance checks](docs/reprovenance_contract.md)
 
-```bash
-docker build -t phystta .
-docker run --rm phystta phystta list
-```
+## Citation and license
 
-## Scope and limitations
+Dias Konyspayev, Batyrkhan Kuzenbayev, Nurlybay Abatov, and Dinara Alippayeva. “Reliability and Decision Support of Artificial Intelligence in Chest Radiography under Technical Image Shifts.” *Vestnik KazATK*, 2026. [DOI](https://doi.org/10.52167/1609-1817-2026-144-3-300-312) · [Citation file](CITATION.cff)
 
-PhysTTA is research software, not a medical device. It must not be used for diagnosis, patient triage, or clinical decision-making. Performance depends on dataset access, label quality, model provenance, acquisition metadata, and site-specific validation. Simulated shifts should always be checked against real technical variability before conclusions are drawn.
-
-Only load model, eraser, and policy artifacts that you created or obtained from a trusted source.
-
-## Citation
-
-If this repository supports your work, cite the related publication listed in [CITATION.cff](CITATION.cff):
-
-> Dias Konyspayev, Batyrkhan Kuzenbayev, Nurlybay Abatov, and Dinara Alippayeva. “Reliability and Decision Support of Artificial Intelligence in Chest Radiography under Technical Image Shifts.” *Vestnik KazATK*, 2026. https://doi.org/10.52167/1609-1817-2026-144-3-300-312
-
-## License
-
-Code in this repository is available under the [MIT License](LICENSE). Datasets, model weights, and third-party assets remain subject to their original licenses and access agreements.
+Code is available under the [MIT License](LICENSE). Datasets, weights, and third-party assets follow their original licenses and access agreements.
