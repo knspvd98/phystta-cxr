@@ -11,8 +11,6 @@ FONTS = (
     ("IBM Plex Mono", "normal", "500", "plex-mono-500"),
     ("IBM Plex Sans", "normal", "400", "plex-sans-400"),
     ("IBM Plex Sans", "normal", "500", "plex-sans-500"),
-    ("Newsreader", "normal", "400 500", "newsreader-400-500"),
-    ("Newsreader", "italic", "400", "newsreader-italic-400"),
 )
 
 
@@ -26,9 +24,7 @@ def workbench_template() -> str:
             f'@font-face{{font-family:"{family}";font-style:{style};font-weight:{weight};'
             f'font-display:swap;src:url(data:font/woff2;base64,{data}) format("woff2");}}'
         )
-    licenses = "\n\n".join(
-        (fonts / name).read_text(encoding="utf-8") for name in ("Plex-OFL.txt", "Newsreader-OFL.txt")
-    )
+    licenses = (fonts / "Plex-OFL.txt").read_text(encoding="utf-8")
     html = (ROOT / "explorer.html").read_text(encoding="utf-8")
     for key, name in (("STYLE", "workbench.css"), ("CHARTS", "workbench_charts.js"), ("UI", "workbench_ui.js")):
         html = html.replace(f"__WORKBENCH_{key}__", (ROOT / name).read_text(encoding="utf-8"))

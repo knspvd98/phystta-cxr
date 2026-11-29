@@ -1,16 +1,16 @@
 "use strict";
 
-const ink = "#181816";
-const secondary = "#57534B";
-const sheet = "#FDFCFA";
-const grid = "#E6E1D7";
+const ink = "#0D0D0D";
+const secondary = "#595959";
+const sheet = "#FFFFFF";
+const grid = "#ECECEC";
 const mono = "IBM Plex Mono, monospace";
 const methodMarks = {
-  source: {color:"#78756E", dash:"6 4", mark:"open"},
-  projection: {color:"#B8332A", dash:"", mark:"circle"},
-  unprotected: {color:"#255C99", dash:"", mark:"square"},
-  random: {color:"#8A5A9E", dash:"2 4", mark:"diamond"},
-  leace: {color:"#C27D16", dash:"8 3 2 3", mark:"triangle"},
+  source: {color:"#737373", dash:"6 4", mark:"open"},
+  projection: {color:"#C82829", dash:"", mark:"circle"},
+  unprotected: {color:"#1D5B9B", dash:"", mark:"square"},
+  random: {color:"#7A49A5", dash:"2 4", mark:"diamond"},
+  leace: {color:"#C17D11", dash:"8 3 2 3", mark:"triangle"},
   entropy: {color:"#6B4423", dash:"10 4", mark:"cross"},
 };
 const fixedTicks = [0,.25,.50,.75,1];
@@ -110,17 +110,18 @@ function intervalIsVisible(trace, point, options) {
   return hasInterval(point.ci) && (trace.selected || (trace.id === "source" && point.x === options.active));
 }
 
-function pointLabel(trace, point, options) {
-  const condition = options.severity ? `Intensity ${levelText(point.x)}`
-    : point.bin ? `${options.xLabel} ${fmt(point.bin[0])}–${fmt(point.bin[1])}`
-      : `${options.xLabel} ${fmt(point.x)}`;
-  const value = options.histogram ? String(point.y) : fmt(point.y);
-  return [
-    trace.name, condition, `${options.yLabel} ${value}`,
-    Number.isInteger(point.n) ? `Bin observations ${point.n}` : "",
-    hasInterval(point.ci) ? `95% CI ${ciText(point.ci,4)}` : "",
-  ].filter(Boolean).join("\n");
+function pointReadings(point, options) {
+  const readings = [
+    [options.xKey ?? options.xLabel, options.severity ? levelText(point.x)
+      : point.bin ? `${fmt(point.bin[0])}–${fmt(point.bin[1])}` : fmt(point.x)],
+    [options.yKey ?? options.yLabel, options.histogram ? String(point.y) : fmt(point.y)],
+  ];
+  if (Number.isInteger(point.n)) readings.push(["Count", String(point.n)]);
+  if (hasInterval(point.ci)) readings.push(["95% CI", ciText(point.ci,4)]);
+  return readings;
 }
+
+const downloadIcon = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg>';
 
 function chart(options) {
   const {id,title,series,width,height,xLabel,yLabel} = options;
@@ -130,27 +131,30 @@ function chart(options) {
     intervalIsVisible(trace,point,options) ? [point.y,...point.ci] : [point.y]));
   const auto = options.scale === "auto";
   const yTicks = options.histogram ? axisCountTicks(selectable) : auto ? quantitativeScale(observations) : fixedTicks;
-  const left = 62, top = 16, bottom = height-43;
+  const left = 54, top = 14, bottom = height-35;
   const x0 = xTicks[0], x1 = xTicks.at(-1);
   const y0 = yTicks[0], y1 = yTicks.at(-1);
   const y = value => bottom - (value-y0)/(y1-y0)*(bottom-top);
   const ends = selectable.map(trace => trace.points.filter(validPoint).at(-1));
-  const direct = !options.histogram && width>=580 && selectable.length>=2 && selectable.length<=3 &&
+  const direct = !options.histogram && !options.stableLegend && width>=580 && selectable.length>=2 && selectable.length<=3 &&
       selectable.every(trace=>trace.name.length<=26) &&
       ends.every((end,i)=>ends.every((other,j)=>i===j || Math.abs(y(other.y)-y(end.y))>=16));
   const right = width-(direct ? 150 : 22);
   const x = value => left + (value-x0)/(x1-x0 || 1)*(right-left);
   const range = `Y-axis ${fmt(y0,2)}–${fmt(y1,2)}`;
-  const legend = options.histogram || direct ? "" : `<ul class="plot-legend${selectable.length>3 ? " six-series" : ""}" aria-label="Series">${selectable.map(trace =>
-    `<li>${legendArt(trace)}<span>${esc(trace.name)}</span></li>`).join("")}</ul>`;
-  const scale = options.scale ? `<label>Y scale <select aria-label="${esc(title)} y scale" data-scale="${id}" data-focus="scale-${id}">
-    <option value="auto" ${auto ? "selected" : ""}>Auto</option><option value="fixed" ${auto ? "" : "selected"}>0–1</option></select></label>` : "";
-  const front = `<div class="figure-header"><div><h2 id="${id}-title">${esc(title)}</h2>
-      ${options.scale ? `<span class="range-note" data-domain="${y0},${y1}">${range}${y0 > 0 ? " · starts above zero" : ""}</span>` : ""}
-    </div><div class="figure-actions">${scale}${selectable.length
-      ? `<button type="button" data-export="${id}" aria-label="Export ${esc(title)} SVG">Export SVG</button>` : ""}</div></div>`;
+  const legend = options.histogram || direct ? "" : `<ul class="plot-legend${selectable.length>3 ? " six-series" : ""}${selectable.length ? "" : " is-empty"}" ${selectable.length ? 'aria-label="Series"' : 'aria-hidden="true"'}>${selectable.map(trace =>
+    `<li${trace.selected && selectable.length>2 ? " data-focused-series" : ""}>${legendArt(trace)}<span>${esc(trace.name)}</span></li>`).join("")}</ul>`;
+  const scale = options.scale ? `<label>Y scale <span class="picker"><select aria-label="${esc(title)} y scale" data-scale="${id}" data-focus="scale-${id}">
+    <option value="auto" ${auto ? "selected" : ""}>Auto</option><option value="fixed" ${auto ? "" : "selected"}>0–1</option></select></span></label>` : "";
+  const front = `<div class="figure-header"><h2 id="${id}-title">${esc(title)}</h2>${options.inlineLegend ? legend : ""}
+    <div class="figure-actions">${scale}${selectable.length
+      ? `<button class="figure-export" type="button" data-export="${id}" aria-label="Export ${esc(title)} SVG">${downloadIcon}SVG</button>` : ""}</div></div>
+    ${options.scale ? `<p class="range-note" data-domain="${y0},${y1}">${range}${y0 > 0 ? " · starts above zero" : ""}</p>` : ""}
+    ${options.inlineLegend ? "" : legend}`;
+  const caption = options.caption ? `<figcaption class="caption figure-caption">${esc(options.caption)}</figcaption>` : "";
   if (!selectable.length) {
-    return `<figure data-figure="${id}">${front}<p class="plot-unavailable">${esc(options.unavailable ?? "No measured points in this view.")}</p></figure>`;
+    return `<figure data-figure="${id}" aria-labelledby="${id}-title">${front}
+      <p class="plot-unavailable" style="--plot-ratio:${width}/${height}">${esc(options.unavailable ?? "No measured points in this view.")}</p>${caption}</figure>`;
   }
   const guide = options.severity ? `<line x1="${x(options.active)}" x2="${x(options.active)}" y1="${top}" y2="${bottom}" stroke="${secondary}" stroke-width="1"/>`
     : options.fullCoverage ? `<line x1="${x(1)}" x2="${x(1)}" y1="${top}" y2="${bottom}" stroke="${secondary}" opacity=".65" stroke-width="1" stroke-dasharray="4 4"/>` : "";
@@ -160,6 +164,8 @@ function chart(options) {
   } else if (Number.isFinite(options.reference)) {
     reference = `<line x1="${left}" x2="${right}" y1="${y(options.reference)}" y2="${y(options.reference)}" stroke="${secondary}" opacity=".65" stroke-dasharray="4 4"/>`;
   }
+  const referenceText = options.referenceLabel ? `<text x="${right-4}" y="${y(options.reference)-5}" text-anchor="end"
+    stroke="${sheet}" stroke-width="4" paint-order="stroke">${esc(options.referenceLabel)}</text>` : "";
   let focusIndex = [0,0];
   selectable.forEach((trace,i)=>{
     if (!trace.selected) return;
@@ -194,30 +200,31 @@ function chart(options) {
     const mark = options.histogram
       ? `<rect x="${xx-barW/2}" y="${yy}" width="${barW}" height="${Math.max(0,bottom-yy)}" fill="${trace.color}" opacity=".87"/>`
       : glyph(trace.mark,xx,yy,radius,trace.color);
-    const info = pointLabel(trace,point,options);
+    const readings = pointReadings(point,options);
+    const info = [trace.name,...readings.map(row=>row.join(" "))].join(", ");
     return `<g class="plot-point" tabindex="${i===focusIndex[0] && j===focusIndex[1] ? 0 : -1}" role="${options.severity ? "button" : "img"}"
       data-trace="${i}" data-index="${j}" data-focus="${id}-p-${i}-${j}" ${options.severity ? `data-station="${point.x}"` : ""}
-      aria-label="${esc(info.replaceAll("\n",", "))}"><title>${esc(info)}</title>${interval}${mark}
-      <circle class="point-focus" cx="${xx}" cy="${yy}" r="${radius+3}" fill="none" stroke="#1B4D3E" stroke-width="1.5"/>
+      data-readings="${esc(JSON.stringify([trace.name,readings]))}" aria-label="${esc(info)}">${interval}${mark}
+      <circle class="point-focus" cx="${xx}" cy="${yy}" r="${radius+3}" fill="none" stroke="${ink}" stroke-width="1.5"/>
       <circle data-hit cx="${xx}" cy="${yy}" r="${options.histogram ? Math.max(6,barW/2) : 9}" fill="transparent"/></g>`;
   }).join("")).join("");
   const endLabels = direct ? selectable.map((trace,i)=>`<text x="${x(ends[i].x)+6}" y="${Math.max(12,y(ends[i].y)+4)}" font-size="11" fill="${ink}">${esc(trace.name)}</text>`).join("") : "";
 
-  return `<figure data-figure="${id}" aria-labelledby="${id}-title">${front}${legend}<div class="figure-area">
+  return `<figure data-figure="${id}" aria-labelledby="${id}-title">${front}<div class="figure-area">
     <svg class="workbench-plot" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${esc(title)} plot"
       viewBox="0 0 ${width} ${height}" data-y-min="${y0}" data-y-max="${y1}">
       <title>${esc(title)}</title><rect width="${width}" height="${height}" fill="${sheet}"/>
       <g font-family="${mono}" font-size="11" fill="${secondary}">
       ${yTicks.map(v=>`<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="${grid}" stroke-width=".75"/>
         <text x="${left-8}" y="${y(v)+4}" text-anchor="end">${options.histogram ? v : fmt(v,2)}</text>`).join("")}
-      <path d="M${left},${top}V${bottom}H${right}" fill="none" stroke="#847F75" stroke-width=".75"/>
-      ${xTicks.map(v=>`<text x="${x(v)}" y="${bottom+17}" text-anchor="middle" ${options.severity && v===options.active ? 'font-weight="500" fill="#181816"' : ""}>${options.severity ? levelText(v) : fmt(v,2)}</text>`).join("")}
+      <path d="M${left},${top}V${bottom}H${right}" fill="none" stroke="#8C8C8C" stroke-width=".75"/>
+      ${xTicks.map(v=>`<text x="${x(v)}" y="${bottom+15}" text-anchor="middle" ${options.severity && v===options.active ? `font-weight="500" fill="${ink}"` : ""}>${options.severity ? levelText(v) : fmt(v,2)}</text>`).join("")}
       <text x="${(left+right)/2}" y="${height-5}" text-anchor="middle">${esc(xLabel)}</text>
       <text transform="translate(14,${(top+bottom)/2}) rotate(-90)" text-anchor="middle">${esc(yLabel)}</text>
-      ${reference}${lines}${guide}${plotPoints}${endLabels}
+      ${reference}${lines}${guide}${plotPoints}${endLabels}${referenceText}
       </g>
-    </svg><div class="figure-tooltip" hidden></div></div>
-    ${options.caption ? `<figcaption class="caption figure-caption">${esc(options.caption)}</figcaption>` : ""}
+    </svg><div class="figure-tooltip" aria-hidden="true" hidden></div></div>
+    ${caption}
   </figure>`;
 }
 
@@ -225,14 +232,15 @@ function figureTooltip(target) {
   const area = target.closest(".figure-area");
   if (!area) return;
   const tooltip = area.querySelector(".figure-tooltip");
-  tooltip.textContent = target.querySelector("title").textContent;
+  const [name,readings] = JSON.parse(target.dataset.readings);
+  tooltip.innerHTML = `<strong>${esc(name)}</strong><dl>${readings.map(([key,value])=>`<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
   tooltip.hidden = false;
   const dot = target.querySelector("[data-hit]").getBoundingClientRect();
   const rect = area.getBoundingClientRect();
   const left = Math.max(3,Math.min(rect.width-tooltip.offsetWidth-3,dot.right-rect.left+8));
   const above = dot.top-rect.top-tooltip.offsetHeight-4;
   tooltip.style.left = `${left}px`;
-  tooltip.style.top = `${above > 0 ? above : Math.min(rect.height-tooltip.offsetHeight,dot.bottom-rect.top+4)}px`;
+  tooltip.style.top = `${above > 0 ? above : Math.max(0,Math.min(rect.height-tooltip.offsetHeight,dot.bottom-rect.top+4))}px`;
 }
 
 function exportFigure(figure, context) {
@@ -257,7 +265,7 @@ function exportFigure(figure, context) {
     svgText.textContent = value;
     plot.append(svgText);
   };
-  label(figure.querySelector("h2").textContent, 16, 23, 20, "Newsreader, Georgia, serif");
+  label(figure.querySelector("h2").textContent, 16, 22, 16, "IBM Plex Sans, sans-serif");
   legend.forEach((item,index)=>{
     const x=16+index%3*(width-30)/3, y=height+38+Math.floor(index/3)*20;
     const styleMark = item.querySelector("svg").cloneNode(true);
@@ -270,7 +278,10 @@ function exportFigure(figure, context) {
   });
   label(context,16,height+footer-5,10);
   plot.querySelectorAll(".plot-point").forEach(node=>{
-    for (const name of ["role","tabindex","aria-label"]) node.removeAttribute(name);
+    const description = document.createElementNS(ns,"title");
+    description.textContent = node.getAttribute("aria-label");
+    node.prepend(description);
+    for (const name of ["role","tabindex","aria-label","data-readings"]) node.removeAttribute(name);
     node.querySelectorAll(".point-focus,[data-hit]").forEach(el=>el.remove());
   });
   return new XMLSerializer().serializeToString(plot);

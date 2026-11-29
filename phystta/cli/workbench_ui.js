@@ -8,6 +8,7 @@ const runSelect = document.getElementById("active-run");
 const fileInput = document.getElementById("import-files");
 const feedback = document.getElementById("import-feedback");
 const announcer = document.getElementById("announcement");
+const runStatus = document.getElementById("run-status");
 
 const state = {
   route: "technical-shifts", run: primary.id, family: Object.keys(primary.shifts)[0],
@@ -47,7 +48,7 @@ function option(value, title, current) {
 
 function selectControl(id, title, choices, value, disabled=false) {
   return `<div class="control"><label for="control-${id}">${esc(title)}</label>
-    <select id="control-${id}" data-control="${id}" data-focus="${id}" ${disabled ? "disabled" : ""}>${choices.map(pair=>option(...pair,value)).join("")}</select>
+    <span class="picker"><select id="control-${id}" data-control="${id}" data-focus="${id}" ${disabled ? "disabled" : ""}>${choices.map(pair=>option(...pair,value)).join("")}</select></span>
     </div>`;
 }
 
@@ -60,39 +61,49 @@ function methodControl(run) {
 }
 
 function stations(run) {
-  return `<fieldset class="stations"><legend>Intensity</legend><div class="station-positions">${run.config.levels.map((level,i)=>
+  return `<fieldset class="stations"><legend>Intensity</legend><div class="segments">${run.config.levels.map((level,i)=>
     `<span class="station"><input class="sr-only" type="radio" name="intensity" id="intensity-${i}" data-control="level"
         data-focus="level-${level}" value="${level}" ${state.level===level?"checked":""}>
       <label for="intensity-${i}">${levelText(level)}</label></span>`).join("")}</div></fieldset>`;
 }
 
-function heading(title, note, controls="") {
-  return `<div class="workspace-heading">
-    <div><h1 id="workspace-heading" tabindex="-1">${title}</h1><p class="page-note">${esc(note)}</p></div>
-    <div class="control-cluster">${controls}</div></div>`;
+function workspaceStart(title, controls="") {
+  return `<h1 class="sr-only" id="workspace-heading" tabindex="-1">${esc(title)}</h1>${controls ? `<div class="sub-toolbar">${controls}</div>` : ""}`;
 }
 
-function table(headers, rows, {label, dense=false}={}) {
+function paneHeader(title, extra="") {
+  return `<div class="pane-header"><h2>${esc(title)}</h2>${extra}</div>`;
+}
+
+function table(headers, rows, {label, dense=false, className=""}={}) {
   return `<div class="data-table-wrap" data-table-wrap aria-label="${esc(label || "Results table")}">
-    <table class="data-table${dense ? " dense" : ""}">
+    <table class="data-table${dense ? " dense" : ""}${className ? " "+className : ""}">
       ${label ? `<caption class="sr-only">${esc(label)}</caption>` : ""}
       <thead><tr>${headers.map(([name,numeric])=>`<th scope="col"${numeric ? ' class="num"' : ""}>${esc(name)}</th>`).join("")}</tr></thead>
       <tbody>${rows.join("")}</tbody>
     </table></div>`;
 }
 
-function dataRow(label, values, {method=null, selectable=false, active=false, numeric=true}={}) {
+function dataRow(label, values, {method=null, selectable=false, active=false, numeric=true, depth=0}={}) {
   const rowName = selectable
     ? `<button type="button" class="method-select" data-pick-method="${esc(method)}" data-focus="method-row-${esc(method)}"
-       aria-pressed="${active}"><span class="method-radio" aria-hidden="true"></span><span>${esc(label)}</span></button>`
+       aria-pressed="${active}"><span class="method-dot" style="--series-color:${(methodMarks[method] ?? methodMarks.source).color}" aria-hidden="true"></span><span>${esc(label)}</span></button>`
     : esc(label);
   return `<tr${selectable ? ` data-method-row="${esc(method)}"` : ""}${active ? ' class="selected"' : ""}>
-    <th scope="row">${rowName}</th>${values.map(value=>`<td${numeric ? ' class="num"' : ""}>${value}</td>`).join("")}</tr>`;
+    <th scope="row"${depth ? ` style="--depth:${depth}"` : ""}>${rowName}</th>${values.map(value=>`<td${numeric ? ' class="num"' : ""}>${value}</td>`).join("")}</tr>`;
 }
 
-function numberCell(value, places=3) {
+function numberCell(value, places=3, missing="Undefined") {
   const precision = Number.isFinite(value) ? ` title="${value}"` : "";
-  return `<span class="metric-main"${precision}>${fmt(value,places)}</span>`;
+  return `<span class="metric-main"${precision}>${precision ? fmt(value,places) : missing}</span>`;
+}
+
+function scoreChange(before, after) {
+  if (![before,after].every(Number.isFinite)) return "—";
+  const delta = after-before;
+  const shown = Number(delta.toFixed(decisionPlaces));
+  const direction = shown > 0 ? "favourable" : shown < 0 ? "unfavourable" : "";
+  return `<span class="metric-main ${direction}" title="${delta}">${signed(shown || 0,decisionPlaces)}</span>`;
 }
 
 function metricCell(stats, {delta=false}={}) {
@@ -107,7 +118,7 @@ function metricCell(stats, {delta=false}={}) {
 
 function properties(pairs) {
   return `<dl class="properties">${pairs.map(([label,value,numeric])=>`<dt>${esc(label)}</dt>
-    <dd${numeric?' class="param"':""}>${esc(value)}</dd>`).join("")}</dl>`;
+    <dd${numeric ? ' class="mono"' : ""}>${numeric ? formattedValue(value,label) : esc(value)}</dd>`).join("")}</dl>`;
 }
 
 function pngURI(uri) {
@@ -125,14 +136,14 @@ function sourceDimensions(uri) {
   }
 }
 
-function intensityPlot(run, id, metric, label, height) {
+function intensityPlot(run, id, metric, label, width, height, inlineLegend=false) {
   const series = Object.keys(run.methods).map(key=>getTrace(run,key,familyRows(run,key).map(row=>{
     const value = row.metrics[metric];
     return {x:row.level,y:value.value,ci:value.ci95};
   })));
-  return chart({id,title:label,series,width:1190,height,xLabel:"Transform intensity",yLabel:metric==="auroc"?"AUROC":"Brier score",
+  return chart({id,title:label,series,width,height,xLabel:"Transform intensity",xKey:"Intensity",yLabel:metric==="auroc"?"AUROC":"Brier score",inlineLegend,
     xTicks:run.config.levels,active:state.level,severity:true,scale:state.scales[id] ?? "auto",
-    caption:"Shading shows the focused method’s pointwise 95% interval. The source interval is marked at the selected intensity."
+    caption:"Shading shows the focused method’s 95% interval. The source interval is marked at the selected intensity."
   });
 }
 
@@ -145,9 +156,9 @@ function renderShifts(run) {
   const caseId = run.cases[state.caseIndex];
   const family = run.shifts[state.family];
   const controls = run.cases.length ? selectControl("caseIndex","Case",run.cases.map((key,i)=>[i,`Test row ${key}`]),state.caseIndex) : "";
-  const viewControl = paired ? `<div class="view-control" aria-label="Paired image display">
+  const viewControl = paired ? `<div class="view-control" aria-label="Paired image display"><div class="segments">
     <button type="button" data-zoom="1" data-focus="zoom-1" aria-pressed="${state.zoom===1}">Fit</button>
-    <button type="button" data-zoom="2" data-focus="zoom-2" aria-pressed="${state.zoom===2}">2×</button>
+    <button type="button" data-zoom="2" data-focus="zoom-2" aria-pressed="${state.zoom===2}">2×</button></div>
     <button type="button" data-reset data-focus="zoom-reset">Reset</button></div>` : "";
   const parameterNames = {
     applied_kernel_px:"Kernel length (px)", motion_axis:"Axis",
@@ -165,37 +176,36 @@ function renderShifts(run) {
     ${plate("Clean reference",reference,`Test row ${caseId} · ${sourceDimensions(reference)}`,"clean-plate")}
     ${plate(state.level===0 ? "Identity transform" : family.name,image,`${state.level===0 ? "Clean" : `Intensity ${fmt(state.level,2)}`} · ${state.zoom===2?"2× inspection":"Fit"}`,"shifted-plate")}
     </div><p class="caption plate-notes">${esc(run.dataset.attribution || "Synthetic stripe phantom · held-out simulated patient.")}${attribution}</p>`
-    : `<div class="notice"><strong>${run.cases.length ? "Paired images unavailable for this condition." : "Image examples omitted at export."}</strong>
-       <p>The measured cohort AUROC values remain available.</p></div>`;
+    : `<p class="aggregate-note">${run.cases.length ? "Paired images unavailable for this condition." : "Image examples omitted at export."}
+       Cohort AUROC is shown below.</p>`;
   const scores = scenario(run).map(row=>{
     const before = clean.find(ref=>ref.method===row.method);
     const data = paired ? [before.example_predictions[state.caseIndex],row.example_predictions[state.caseIndex]]
       : [before.metrics.auroc.value,row.metrics.auroc.value];
-    return dataRow(run.methods[row.method],data.map(value=>numberCell(value,paired ? 4 : 3)),
+    return dataRow(run.methods[row.method],[...data.map(value=>numberCell(value,4,"—")),scoreChange(...data)],
       {method:row.method,selectable:true,active:row.method===state.method});
   });
   const comparisonTitle = paired ? "Positive-class scores" : "Cohort discrimination";
-  const cols = [["Method",false],[paired ? "Clean score" : "Clean AUROC",true],[paired ? "Shifted score" : "Shifted AUROC",true]];
+  const cols = [["Method",false],[paired ? "Clean" : "Clean AUROC",true],[paired ? "Shifted" : "Shifted AUROC",true],["Δ",true]];
   const transform = `<section class="transform"><h2>Applied transform</h2>
       <p class="caption">${esc(state.level===0 ? "Matched clean input." : family.description)}</p>
       <dl class="transform-fields">${params.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></section>`;
-  const scoresPanel = `<section><div class="table-heading"><h2>${comparisonTitle}</h2></div>
-      ${table(cols,scores,{label:comparisonTitle,dense:true})}</section>`;
+  const scoresPanel = `<section>${paneHeader(comparisonTitle,'<span class="caption">Δ = Shifted − Clean</span>')}
+      ${table(cols,scores,{label:comparisonTitle,dense:true,className:"hollow-dots"})}</section>`;
   const inspection = paired
-    ? `<div class="shift-plate-layout"><section aria-label="Paired image inspection">${stage}</section>
+    ? `<div class="shift-plate-layout"><section class="shift-stage" aria-label="Paired image inspection">${stage}</section>
         <aside class="reading-column">${transform}${scoresPanel}</aside></div>`
-    : `<section class="aggregate-note">${stage}</section>
+    : `${stage}
         <div class="aggregate-layout">${transform}${scoresPanel}</div>`;
-  return `${heading("Technical shifts",`${run.dataset.name} · ${run.dataset.evidence}`,familyControl(run))}
-    <div class="local-band"><div class="plate-controls">${controls}${stations(run)}${viewControl}</div></div>
-    ${inspection}<section class="analysis-section">${intensityPlot(run,"task-auroc","auroc","Task discrimination by intensity",218)}</section>`;
+  return `${workspaceStart("Technical shifts",familyControl(run)+controls+stations(run)+viewControl)}
+    ${inspection}<section class="shift-analysis">${intensityPlot(run,"task-auroc","auroc","Task AUROC by intensity",1240,245,true)}</section>`;
 }
 
 function renderRepresentations(run) {
   const chosen = selected(run);
-  const cols = [["Method",false],["Linear probe AUROC",true],["RBF probe AUROC",true],["Feature RMS",true],["Δ Brier / 95% CI",true]];
+  const cols = [["Method",false],["Linear AUROC",true],["RBF AUROC",true],["Feature RMS",true],["Δ Brier / 95% CI",true]];
   const rows = scenario(run).map(row=>dataRow(run.methods[row.method],[
-    numberCell(row.nuisance?.linear),numberCell(row.nuisance?.rbf),numberCell(row.distortion_rms,4),
+    numberCell(row.nuisance?.linear,3,"—"),numberCell(row.nuisance?.rbf,3,"—"),numberCell(row.distortion_rms,4,"—"),
     metricCell(row.metrics.delta_brier,{delta:true}),
   ],{method:row.method,selectable:true,active:row.method===state.method}));
   const traceRows = familyRows(run,state.method);
@@ -203,22 +213,21 @@ function renderRepresentations(run) {
     id:key,name,mark,dash,color:(methodMarks[state.method] ?? methodMarks.source).color,selected:true,
     points:traceRows.map(row=>({x:row.level,y:row.nuisance?.[key]})),
   }));
-  const methodNote = state.method==="entropy"
-    ? "Nuisance probes are undefined for MEMO (linear head)."
-    : state.level===0 ? "Nuisance probes are undefined at the clean station. Shifted stations remain visible." : "";
-  return `${heading("Representations",`${run.dataset.name} · ${countText(chosen.support.rows)} paired observations`,familyControl(run)+stations(run))}
-    <section><div class="table-heading"><h2>Method comparison</h2>
-      <p class="caption">Δ Brier uses the frozen source at the same intensity. Intervals are pointwise.</p></div>
-      ${table(cols,rows,{label:"Representation method comparison"})}
-      ${methodNote ? `<p class="caption table-context">${esc(methodNote)}</p>` : ""}</section>
-    <section class="analysis-section probe-composition">
-      ${chart({id:"probe",title:"Nuisance decodability",series:probes,width:800,height:220,xLabel:"Transform intensity",yLabel:"Probe AUROC",
-        xTicks:run.config.levels,severity:true,active:state.level,reference:.5,unavailable:methodNote || "No measured nuisance results.",
-        caption:`${run.methods[state.method]} · linear and RBF probes on held-out clean and shifted representations.`})}
-      <aside class="plot-note"><h3>Reading the probes</h3><p><em>0.50</em> is the chance reference. Probe AUROC measures decodability under each fitted probe.</p>
-        <p>Feature RMS uses the source representation’s units. Zero on the intensity control selects the clean performance comparison.</p></aside>
-    </section>
-    <section class="analysis-section">${intensityPlot(run,"task-brier","brier","Brier by intensity",195)}</section>`;
+  const methodNote = state.level===0 ? "— at Clean. Probes compare clean and shifted representations."
+    : "— for linear-head MEMO, which has no shift-decoding probe.";
+  return `${workspaceStart("Representations",familyControl(run)+stations(run))}
+    <div class="representations-composition">
+    <section class="method-pane">${paneHeader("Method comparison",`<span class="caption mono">${countText(chosen.support.rows)} paired observations</span>`)}
+      ${table(cols,rows,{label:"Representation method comparison",dense:true})}
+      <p class="caption table-context">${methodNote}</p>
+      <p class="caption table-context">Δ Brier uses the frozen source at the same intensity. Feature RMS is in source representation units.</p></section>
+    <section class="probe-composition" aria-label="Representation plots">
+      ${chart({id:"probe",title:"Nuisance decodability",series:probes,width:690,height:231,xLabel:"Transform intensity",xKey:"Intensity",yLabel:"Probe AUROC",
+        xTicks:run.config.levels,severity:true,active:state.level,reference:.5,referenceLabel:"0.50 chance",stableLegend:true,
+        unavailable:state.method==="entropy" ? "No shift-decoding probe for linear-head MEMO" : "No measured nuisance results.",
+        caption:run.methods[state.method]})}
+      ${intensityPlot(run,"task-brier","brier","Brier by intensity",690,216)}
+    </section></div>`;
 }
 
 function calibrationPoints(calibration) {
@@ -248,44 +257,95 @@ function renderReliability(run) {
   const histogram = getTrace(run,state.method,hist.count.map((y,i)=>({
     x:(hist.edges[i]+hist.edges[i+1])/2, y, bin:[hist.edges[i],hist.edges[i+1]],
   })));
-  const cols = [["Method",false],["AUROC / 95% CI",true],["Brier / 95% CI",true],["Confidence ECE",true],["Evaluated / positive",true]];
+  const cols = [["Method",false],["AUROC / 95% CI",true],["Brier / 95% CI",true],["Confidence ECE",true]];
   const rows = scenario(run).map(row=>dataRow(run.methods[row.method],[
     metricCell(row.metrics.auroc),metricCell(row.metrics.brier),numberCell(row.ece),
-    `${countText(row.support.rows)} / ${countText(row.support.positives)}`,
-  ],{active:row.method===state.method}));
-  const monitor = run.monitor ? disclosure("monitor","Controlled monitoring evaluation",
+  ],{method:row.method,selectable:true,active:row.method===state.method}));
+  const monitor = run.monitor ? disclosure("monitor","Controlled monitoring",
     `<p class="caption">${esc(run.monitor.protocol)}</p>`+table(
       [["Mean step offset (SD)",true],["False alert windows",true],["Detected streams",true],["Median delay (windows)",true]],
       run.monitor.results.map(row=>dataRow(fmt(row.mean_offset_sd,1),[
         `${countText(row.false_alert_windows)} / ${countText(row.null_windows)}`,
         row.post_change_alert_streams==null ? "Undefined" : `${countText(row.post_change_alert_streams)} / ${countText(row.streams)}`,
         fmt(row.median_detection_delay_windows,1),
-      ])), {label:"Controlled monitoring results"})) : "";
-  return `${heading("Reliability",`${run.dataset.name} · ${run.dataset.evidence}`,familyControl(run)+stations(run)+methodControl(run))}
+      ])), {label:"Controlled monitoring results",dense:true})) : "";
+  const telemetry = [
+    ["Mean predictive entropy", `${fmt(chosen.predictive_entropy_mean)} nats`],
+    ["ECE", fmt(chosen.ece)],
+    ["n", `${countText(chosen.support.rows)} / ${countText(chosen.support.positives)} positive`],
+  ];
+  const scope = disclosure("scope","Methodology & scope",
+    `<p class="caption">Confidence is max(p, 1−p) at a 0.5 classification threshold. View sensitivity measures dispersion over fixed translations.</p>
+     <ul class="scope-list">${run.dataset.limitations.map(item=>`<li>${esc(item)}</li>`).join("")}</ul>`);
+  return `${workspaceStart("Reliability",familyControl(run)+stations(run)+methodControl(run))}
+    <dl class="telemetry" aria-label="Selected method telemetry">${telemetry.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join("")}</dl>
     <div class="reliability-composition">
-      <section aria-label="Calibration evidence">
-      ${chart({id:"calibration",title:"Confidence calibration",series:calibration,width:690,height:333,
+      <section class="reliability-calibration" aria-label="Calibration evidence">
+      ${chart({id:"calibration",title:"Confidence calibration",series:calibration,width:778,height:285,
         xLabel:"Predicted confidence (proportion)",yLabel:"Observed accuracy (proportion)",
-        xTicks:[.50,.60,.70,.80,.90,1],identity:true,caption:"Marker size reflects the number of observations in each confidence bin."})}
-      <aside class="plot-note"><h3>Confidence and uncertainty</h3><p>Confidence is max(p, 1−p) with a 0.5 classification threshold.
-        The selected method’s mean predictive entropy is <span class="mono">${fmt(chosen.predictive_entropy_mean)} nats</span>.</p>
-        <p class="caption">View sensitivity describes dispersion over fixed translations. It measures sensitivity to those views.</p></aside>
+        xKey:"Confidence",yKey:"Accuracy",xTicks:[.50,.60,.70,.80,.90,1],identity:true,stableLegend:true,caption:"Marker size shows the number of observations in each confidence bin."})}
       </section>
       <div class="reliability-diagnostics">
-      ${chart({id:"risk",title:"Risk–coverage",series:risk,width:510,height:176,xLabel:"Coverage (proportion)",yLabel:"Error rate (proportion)",
-        fullCoverage:true,caption:"The right-hand reference marks full coverage."})}
-      ${chart({id:"sensitivity",title:"View sensitivity",series:[histogram],width:510,height:164,
+      ${chart({id:"risk",title:"Risk–coverage",series:risk,width:650,height:147,xLabel:"Coverage (proportion)",yLabel:"Error rate (0–1)",
+        xKey:"Coverage",yKey:"Error rate",fullCoverage:true})}
+      ${chart({id:"sensitivity",title:"View sensitivity",series:[histogram],width:650,height:139,
         xLabel:"Probability SD over five translations",yLabel:"Observations",xTicks:[0,.10,.20,.30,.40,.50],histogram:true,
-        caption:run.methods[state.method]})}</div>
-    </div><section class="analysis-section"><div class="table-heading"><h2>Held-out performance</h2>
-      <p class="caption">Paired 95% intervals resample by ${esc(run.dataset.unit)} (${countText(chosen.support.clusters)} units).</p></div>
-      ${table(cols,rows,{label:"Held-out performance"})}</section>
-    <section class="analysis-section scope"><h2>Reliability scope</h2>
-      <ul class="scope-list">${run.dataset.limitations.map(item=>`<li>${esc(item)}</li>`).join("")}</ul>${monitor}</section>`;
+        xKey:"Probability SD",yKey:"Count"})}</div>
+    </div><section class="performance-pane">${paneHeader("Held-out performance",
+      `<span class="caption">Paired intervals resample by ${esc(run.dataset.unit)} (${countText(chosen.support.clusters)} units).</span>`)}
+      ${table(cols,rows,{label:"Held-out performance",dense:true})}</section>
+    <section class="reliability-disclosures" aria-label="Reliability details">${scope}${monitor}</section>`;
 }
 
 function runName(run) {
   return `${run.dataset.name} · ${run.id.slice(-6)}`;
+}
+
+function identifier(value, label) {
+  return `<span class="identifier" title="${esc(value)}"><span>${esc(value.slice(0,8))}…${esc(value.slice(-9))}</span>
+    <button type="button" data-copy-value="${esc(value)}" aria-label="Copy ${esc(label)}" title="${esc(value)}">Copy</button></span>`;
+}
+
+function formattedValue(value, label) {
+  if (value===undefined) return "—";
+  if (value===null) return "null";
+  if (Array.isArray(value)) return value.length ? value.map(item=>formattedValue(item,label)).join(", ") : "Empty list";
+  if (typeof value==="object") return "Empty object";
+  return typeof value==="string" && /^[a-f\d]{32,}$/i.test(value) ? identifier(value,label) : esc(value);
+}
+
+function flattenValues(record) {
+  const values = new Map();
+  function visit(value, key, depth) {
+    if (value && typeof value==="object") {
+      const entries = Object.entries(value);
+      if (entries.length && (!Array.isArray(value) || !value.every(item=>typeof item==="number"))) {
+        for (const [child,item] of entries) visit(item,key ? `${key}.${child}` : child,key ? depth+1 : depth);
+        return;
+      }
+    }
+    values.set(key,{value,depth});
+  }
+  visit(record,"",0);
+  return values;
+}
+
+function settingsTable(record, comparison) {
+  const current = flattenValues(record);
+  const other = comparison ? flattenValues(comparison) : null;
+  const keys = [...new Set([...current.keys(),...(other?.keys() ?? [])])];
+  const rows = keys.flatMap(key=>{
+    const a = current.get(key);
+    const b = other?.get(key);
+    if (other && JSON.stringify(a?.value)===JSON.stringify(b?.value)) return [];
+    const values = other ? [formattedValue(a?.value,`active ${key}`),formattedValue(b?.value,`comparison ${key}`)] : [formattedValue(a?.value,key)];
+    return [dataRow(key,values,{numeric:false,depth:Math.min(3,(a ?? b).depth)})];
+  });
+  if (!rows.length) return "";
+  const headers = other ? ["Setting","Active","Comparison"] : ["Setting","Value"];
+  return table(headers.map(name=>[name,false]),rows,{
+    label:other ? "Experiment configuration differences" : "Recorded values",dense:true,className:"structured-values",
+  });
 }
 
 function runRecord(run) {
@@ -299,15 +359,14 @@ function runRecord(run) {
   const assets = run.id===primary.id
     ? run.artifacts.filter(name=>/^[a-z0-9][a-z0-9_.-]*$/i.test(name)).map(name=>
       `<li><a href="${esc(name)}" download target="_blank" rel="noopener">${esc(name)}</a></li>`).join("") : "";
-  const pre = value=>`<pre>${esc(JSON.stringify(value,null,2))}</pre>`;
-  return `<div class="run-details"><section><h3>Run provenance</h3>${properties(scope)}</section>
-    <section><h3>Cohorts</h3>${table([["Split",false],["Observations",true],["Positive",true],["Clusters",true]],cohortRows,{label:"Cohorts"})}
+  return `<div class="run-details"><section>${paneHeader("Run provenance")}${properties(scope)}</section>
+    <section>${paneHeader("Cohorts")}${table([["Split",false],["Observations",true],["Positive",true],["Clusters",true]],cohortRows,{label:"Cohorts",dense:true})}
       <p class="caption table-context">${esc(run.preprocessing)}</p></section></div>
-    <section class="analysis-section"><h2>Experiment artifacts</h2>
-      <button type="button" data-download-json data-focus="download-json">Download experiment JSON</button>
+    <section class="artifact-pane">${paneHeader("Experiment artifacts",
+      `<button class="figure-export" type="button" data-download-json data-focus="download-json">${downloadIcon}Download experiment JSON</button>`)}
       ${assets ? `<ul class="artifact-links">${assets}</ul>` : '<p class="caption table-context">Bundle-local files are available from the embedded experiment’s own export.</p>'}
-      ${disclosure("config","Resolved configuration",pre(run.config))}
-      ${disclosure("fingerprints","Dataset and code fingerprints",pre({dataset:run.dataset,cohorts:run.cohorts,code:run.code}))}</section>`;
+      ${disclosure("config","Resolved configuration",settingsTable(run.config))}
+      ${disclosure("fingerprints","Dataset and code fingerprints",settingsTable({dataset:run.dataset,cohorts:run.cohorts,code:run.code}))}</section>`;
 }
 
 function renderExperiments(run) {
@@ -315,7 +374,6 @@ function renderExperiments(run) {
   const comparison = experiments.get(state.comparison);
   const compareControl = selectControl("comparison","Compare with",
     [["","Select experiment"],...choices.map(candidate=>[candidate.id,runName(candidate)])],state.comparison,!choices.length);
-  const activeControl = selectControl("recordRun","Active record",[...experiments.values()].map(candidate=>[candidate.id,runName(candidate)]),run.id);
   const list = [...experiments.values()].map(candidate=>`<li>
     <button type="button" class="run-entry" data-run="${esc(candidate.id)}" data-focus="run-${esc(candidate.id)}"
       aria-current="${candidate.id===run.id ? "true" : "false"}">
@@ -324,10 +382,10 @@ function renderExperiments(run) {
     </button></li>`).join("");
   let comparisonBody = "";
   if (!comparison) {
-    comparisonBody = `<p class="notice">${choices.length ? "Choose a comparison experiment." : "Import another experiment JSON to compare."}</p>`;
+    comparisonBody = `<p class="inline-status">${choices.length ? "Choose a comparison experiment." : "Import another experiment JSON to compare."}</p>`;
   } else if (comparison.compatibility !== run.compatibility) {
-    comparisonBody = `<section class="notice warning"><strong>Comparison unavailable</strong>
-      <p>${esc(run.dataset.name)} and ${esc(comparison.dataset.name)} have different evaluation compatibility keys. Their provenance remains available.</p>
+    comparisonBody = `<section class="key-diff">
+      <h3 class="inline-status"><span aria-hidden="true">≠</span> Incompatible evaluation keys</h3>
       ${properties([["Active key",run.compatibility,true],["Comparison key",comparison.compatibility,true]])}</section>`;
   } else {
     const rows = familyRows(run,state.method).map(row=>{
@@ -336,26 +394,20 @@ function renderExperiments(run) {
       const b = matched?.metrics.brier.value;
       return dataRow(levelText(row.level),[numberCell(a),numberCell(b),signed(Number.isFinite(a) && Number.isFinite(b) ? b-a : null)]);
     });
-    comparisonBody = `<section><div class="table-heading"><h2>Brier comparison by intensity</h2>
-      <p class="caption">Compatible runs · ${esc(run.shifts[state.family].name)} · ${esc(run.methods[state.method])}</p></div>
+    comparisonBody = `<section>${paneHeader("Brier comparison by intensity",
+      `<span class="caption">Compatible runs · ${esc(run.shifts[state.family].name)} · ${esc(run.methods[state.method])}</span>`)}
       ${table([["Intensity",false],[`Active · ${run.id.slice(-6)}`,true],[`Comparison · ${comparison.id.slice(-6)}`,true],["Δ Brier",true]],rows,
-        {label:"Compatible run Brier scores"})}<p class="caption table-context">Δ Brier is comparison minus active. Differences are aggregate.</p></section>`;
+        {label:"Compatible run Brier scores",dense:true})}<p class="caption table-context">Δ Brier is comparison minus active. Differences are aggregate.</p></section>`;
   }
   if (comparison) {
-    const keys = [...new Set([...Object.keys(run.config),...Object.keys(comparison.config)])];
-    const diffs = keys.filter(key=>JSON.stringify(run.config[key])!==JSON.stringify(comparison.config[key]));
-    if (diffs.length) comparisonBody += disclosure("differences","Configuration differences",table(
-      [["Setting",false],["Active",false],["Comparison",false]],
-      diffs.map(key=>dataRow(key,[run.config[key],comparison.config[key]].map(value=>
-        `<span class="mono">${esc(value===undefined ? "Unavailable" : JSON.stringify(value))}</span>`),{numeric:false})),
-      {label:"Experiment configuration differences"}));
+    const differences = settingsTable(run.config,comparison.config);
+    if (differences) comparisonBody += disclosure("differences","Configuration differences",differences);
   }
-  return `${heading("Experiments","Compare compatible runs and inspect provenance.",
-    '<button type="button" data-import data-focus="import-record">Import JSON</button>')}
-    <div class="experiment-composition"><aside class="catalogue"><h2>Run catalogue</h2><ul class="run-list">${list}</ul></aside>
-    <section class="record" aria-label="Experiment record"><h2>${esc(run.dataset.name)}</h2>
-      <p class="caption">${esc(run.dataset.evidence)} · ${countText(run.cohorts.test.rows)} held-out observations</p>
-      <div class="record-controls control-cluster">${activeControl}${compareControl}${comparison?.compatibility===run.compatibility ? familyControl(run)+methodControl(run) : ""}</div>
+  return `${workspaceStart("Experiments")}
+    <div class="experiment-composition"><aside class="catalogue">${paneHeader("Run catalogue")}<ul class="run-list">${list}</ul></aside>
+    <section class="record" aria-label="Experiment record">${paneHeader(run.dataset.name,
+      `<span class="caption">${esc(run.dataset.evidence)} · ${countText(run.cohorts.test.rows)} held-out observations</span>`)}
+      <div class="record-controls sub-toolbar">${compareControl}${comparison?.compatibility===run.compatibility ? familyControl(run)+methodControl(run) : ""}</div>
       ${comparisonBody}${runRecord(run)}</section></div>`;
 }
 
@@ -379,15 +431,28 @@ function supportedExperiment(run) {
       && Array.isArray(row.view_sensitivity?.count) && Array.isArray(row.view_sensitivity.edges)))));
 }
 
+const importButton = document.querySelector("[data-import]");
+let feedbackTimer;
+
 function paintFeedback() {
   feedback.hidden = !state.reading && !state.notices.length;
-  feedback.innerHTML = state.reading ? '<p class="notice">Reading local JSON…</p>'
-    : state.notices.map(({message,error})=>`<p class="notice ${error ? "error" : ""}">${esc(message)}</p>`).join("");
-  document.querySelectorAll("[data-import]").forEach(button=>{
-    button.disabled=state.reading;
-    if (state.reading) button.setAttribute("aria-busy","true");
-    else button.removeAttribute("aria-busy");
-  });
+  const content = state.reading ? "Reading local JSON…" : state.notices.map(item=>item.message).join(" ");
+  feedback.innerHTML = content ? `<span title="${esc(content)}"${state.notices.some(item=>item.error) ? ' class="inline-error"' : ""}>${esc(content)}</span>
+    ${state.reading ? "" : '<button type="button" data-dismiss-feedback aria-label="Dismiss feedback">×</button>'}` : "";
+  importButton.disabled=state.reading;
+  if (state.reading) importButton.setAttribute("aria-busy","true");
+  else importButton.removeAttribute("aria-busy");
+}
+
+function clearFeedback() {
+  clearTimeout(feedbackTimer);
+  state.notices = [];
+  paintFeedback();
+}
+
+function scheduleFeedback() {
+  clearTimeout(feedbackTimer);
+  if (!state.notices.some(item=>item.error)) feedbackTimer=setTimeout(clearFeedback,8000);
 }
 
 function applyPan() {
@@ -404,7 +469,8 @@ function focusNamed(key) {
 
 function render({focus=document.activeElement?.dataset.focus, headingFocus=false}={}) {
   const run = activeRun();
-  document.querySelectorAll(".folio nav a").forEach(link=>{
+  const scrollPanes = [".catalogue",".record"].map(selector=>[selector,root.querySelector(selector)?.scrollTop ?? 0]);
+  document.querySelectorAll(".command-bar nav a").forEach(link=>{
     if (link.hash==="#" + state.route) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
@@ -415,6 +481,9 @@ function render({focus=document.activeElement?.dataset.focus, headingFocus=false
     reliability:renderReliability, experiments:renderExperiments,
   };
   root.innerHTML = content[state.route](run);
+  root.dataset.route=state.route;
+  for (const [selector,top] of scrollPanes) root.querySelector(selector)?.scrollTo(0,top);
+  runStatus.textContent = `${run.dataset.name} · ${run.dataset.evidence}`;
   document.title = `${root.querySelector("h1").textContent} · PhysTTA-CXR`;
   applyPan();
   paintFeedback();
@@ -471,7 +540,10 @@ function navigate(headingFocus) {
   }
   state.route = routeNames.includes(route) ? route : "technical-shifts";
   render({headingFocus});
-  if (headingFocus) window.scrollTo(0,0);
+  if (headingFocus) {
+    root.scrollTo(0,0);
+    window.scrollTo(0,0);
+  }
 }
 
 function saveLocal(body, filename, type) {
@@ -483,6 +555,25 @@ function saveLocal(body, filename, type) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+async function copyValue(button) {
+  const value = button.dataset.copyValue;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (!state.reading) {
+      state.notices=[{message:"Copied full value."}];
+      paintFeedback();
+      scheduleFeedback();
+    }
+    announce("Copied full value.");
+  } catch {
+    const dialog = document.getElementById("copy-dialog");
+    const input = dialog.querySelector("input");
+    input.value=value;
+    dialog.showModal();
+    input.select();
+  }
+}
+
 document.querySelector(".skip-link").addEventListener("click",event=>{
   event.preventDefault();
   root.querySelector("h1").focus();
@@ -492,6 +583,10 @@ runSelect.addEventListener("change",event=>setRun(event.target.value,"active-run
 window.addEventListener("hashchange",()=>navigate(true));
 
 document.addEventListener("click",event=>{
+  if (event.target.closest("[data-dismiss-feedback]")) {
+    clearFeedback();
+    importButton.focus();
+  }
   const trigger = event.target.closest("[data-import]");
   if (trigger && !state.reading) {
     fileInput.dataset.returnFocus=trigger.dataset.focus;
@@ -502,6 +597,7 @@ document.addEventListener("click",event=>{
 fileInput.addEventListener("change",async event=>{
   const files = [...event.target.files];
   if (!files.length || state.reading) return;
+  clearTimeout(feedbackTimer);
   state.reading = true;
   state.notices = [];
   paintFeedback();
@@ -522,6 +618,7 @@ fileInput.addEventListener("change",async event=>{
   state.reading = false;
   event.target.value="";
   render({focus:fileInput.dataset.returnFocus});
+  scheduleFeedback();
   announce(state.notices.map(item=>item.message).join(" "));
 });
 
@@ -531,8 +628,7 @@ root.addEventListener("change",event=>{
   if (scale) {
     state.scales[scale]=el.value;
     render({focus});
-  } else if (control==="recordRun") setRun(el.value,focus);
-  else if (control) setCondition(control,["level","caseIndex"].includes(control) ? Number(el.value) : el.value,focus);
+  } else if (control) setCondition(control,["level","caseIndex"].includes(control) ? Number(el.value) : el.value,focus);
 });
 
 root.addEventListener("toggle",event=>{
@@ -562,6 +658,7 @@ root.addEventListener("click",event=>{
       if (state.zoom===1) state.panX=state.panY=0;
       render({focus});
     } else if (run) setRun(run,focus);
+    else if ("copyValue" in action.dataset) copyValue(action);
     else if ("export" in action.dataset) {
       const archive = activeRun();
       const figure = action.closest("figure");
