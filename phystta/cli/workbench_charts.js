@@ -1,17 +1,16 @@
 "use strict";
 
-const ink = "#0D0D0D";
-const secondary = "#595959";
-const sheet = "#FFFFFF";
-const grid = "#ECECEC";
-const mono = "IBM Plex Mono, monospace";
+const ink = "#F2F4F7";
+const secondary = "#98A0AD";
+const sheet = "#111316";
+const mono = "JetBrains Mono, monospace";
 const methodMarks = {
-  source: {color:"#737373", dash:"6 4", mark:"open"},
-  projection: {color:"#C82829", dash:"", mark:"circle"},
-  unprotected: {color:"#1D5B9B", dash:"", mark:"square"},
-  random: {color:"#7A49A5", dash:"2 4", mark:"diamond"},
-  leace: {color:"#C17D11", dash:"8 3 2 3", mark:"triangle"},
-  entropy: {color:"#6B4423", dash:"10 4", mark:"cross"},
+  source: {color:"#949BA6", dash:"6 4", mark:"open"},
+  projection: {color:"#F97066", dash:"", mark:"circle"},
+  unprotected: {color:"#60A5FA", dash:"", mark:"square"},
+  random: {color:"#C084FC", dash:"2 4", mark:"diamond"},
+  leace: {color:"#FBBF24", dash:"8 3 2 3", mark:"triangle"},
+  entropy: {color:"#D99B66", dash:"10 4", mark:"cross"},
 };
 const fixedTicks = [0,.25,.50,.75,1];
 
@@ -153,10 +152,10 @@ function chart(options) {
     ${options.inlineLegend ? "" : legend}`;
   const caption = options.caption ? `<figcaption class="caption figure-caption">${esc(options.caption)}</figcaption>` : "";
   if (!selectable.length) {
-    return `<figure data-figure="${id}" aria-labelledby="${id}-title">${front}
+    return `<figure class="panel" data-figure="${id}" aria-labelledby="${id}-title">${front}
       <p class="plot-unavailable" style="--plot-ratio:${width}/${height}">${esc(options.unavailable ?? "No measured points in this view.")}</p>${caption}</figure>`;
   }
-  const guide = options.severity ? `<line x1="${x(options.active)}" x2="${x(options.active)}" y1="${top}" y2="${bottom}" stroke="${secondary}" stroke-width="1"/>`
+  const guide = options.severity ? `<line x1="${x(options.active)}" x2="${x(options.active)}" y1="${top}" y2="${bottom}" stroke="${secondary}" opacity=".55" stroke-width="1"/>`
     : options.fullCoverage ? `<line x1="${x(1)}" x2="${x(1)}" y1="${top}" y2="${bottom}" stroke="${secondary}" opacity=".65" stroke-width="1" stroke-dasharray="4 4"/>` : "";
   let reference = "";
   if (options.identity) {
@@ -182,11 +181,11 @@ function chart(options) {
         return `<path d="M${xx-4},${low}h8m-4,0V${high}m-4,0h8" stroke="${trace.color}" fill="none"/>`;
       }
       const area = [...batch.map(p=>[x(p.x),y(p.ci[1])]),...batch.slice().reverse().map(p=>[x(p.x),y(p.ci[0])])];
-      return `<polygon points="${area.map(pair=>pair.join(",")).join(" ")}" fill="${trace.color}" opacity=".12"/>`;
+      return `<polygon points="${area.map(pair=>pair.join(",")).join(" ")}" fill="${trace.color}" opacity=".14"/>`;
     }).join("") : "";
     const line = options.histogram ? "" : runsOf(trace.points,validPoint).map(batch=>
       `<polyline points="${batch.map(p=>`${x(p.x)},${y(p.y)}`).join(" ")}" fill="none" stroke="${trace.color}"
-        stroke-width="${trace.selected ? 2.25 : trace.id==="source" ? 1.75 : 1.5}" stroke-dasharray="${trace.dash}"/>`).join("");
+        stroke-width="${trace.selected || trace.id==="projection" ? 2.25 : trace.id==="source" ? 1.75 : 1.5}" stroke-dasharray="${trace.dash}"/>`).join("");
     return bands + line;
   }).join("");
   const maxBin = Math.max(1,...selectable.flatMap(trace=>trace.points.filter(validPoint).map(p=>p.n||0)));
@@ -210,14 +209,14 @@ function chart(options) {
   }).join("")).join("");
   const endLabels = direct ? selectable.map((trace,i)=>`<text x="${x(ends[i].x)+6}" y="${Math.max(12,y(ends[i].y)+4)}" font-size="11" fill="${ink}">${esc(trace.name)}</text>`).join("") : "";
 
-  return `<figure data-figure="${id}" aria-labelledby="${id}-title">${front}<div class="figure-area">
+  return `<figure class="panel" data-figure="${id}" aria-labelledby="${id}-title">${front}<div class="figure-area">
     <svg class="workbench-plot" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${esc(title)} plot"
       viewBox="0 0 ${width} ${height}" data-y-min="${y0}" data-y-max="${y1}">
       <title>${esc(title)}</title><rect width="${width}" height="${height}" fill="${sheet}"/>
       <g font-family="${mono}" font-size="11" fill="${secondary}">
-      ${yTicks.map(v=>`<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="${grid}" stroke-width=".75"/>
+      ${yTicks.map(v=>`<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#FFFFFF" stroke-opacity=".06" stroke-width="1"/>
         <text x="${left-8}" y="${y(v)+4}" text-anchor="end">${options.histogram ? v : fmt(v,2)}</text>`).join("")}
-      <path d="M${left},${top}V${bottom}H${right}" fill="none" stroke="#8C8C8C" stroke-width=".75"/>
+      <path d="M${left},${top}V${bottom}H${right}" fill="none" stroke="#646C79" stroke-width=".75"/>
       ${xTicks.map(v=>`<text x="${x(v)}" y="${bottom+15}" text-anchor="middle" ${options.severity && v===options.active ? `font-weight="500" fill="${ink}"` : ""}>${options.severity ? levelText(v) : fmt(v,2)}</text>`).join("")}
       <text x="${(left+right)/2}" y="${height-5}" text-anchor="middle">${esc(xLabel)}</text>
       <text transform="translate(14,${(top+bottom)/2}) rotate(-90)" text-anchor="middle">${esc(yLabel)}</text>
@@ -265,7 +264,7 @@ function exportFigure(figure, context) {
     svgText.textContent = value;
     plot.append(svgText);
   };
-  label(figure.querySelector("h2").textContent, 16, 22, 16, "IBM Plex Sans, sans-serif");
+  label(figure.querySelector("h2").textContent, 16, 22, 16, "Inter, sans-serif");
   legend.forEach((item,index)=>{
     const x=16+index%3*(width-30)/3, y=height+38+Math.floor(index/3)*20;
     const styleMark = item.querySelector("svg").cloneNode(true);

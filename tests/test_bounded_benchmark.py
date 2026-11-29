@@ -23,9 +23,10 @@ def test_cpu_benchmark_exports_aligned_held_out_artifacts(tmp_path):
     embedded = html.split('<script id="experiment-data" type="application/json">', 1)[1].split("</script>", 1)[0]
     assert json.loads(embedded) == artifact
     font_data = re.findall(r"data:font/woff2;base64,([A-Za-z0-9+/=]+)", html)
-    assert len(font_data) == 4
+    assert len(font_data) == 2
     assert all(base64.b64decode(face).startswith(b"wOF2") for face in font_data)
-    assert "Newsreader" not in html
+    assert 'font-family:"Inter";font-style:normal;font-weight:400 500' in html
+    assert 'font-family:"JetBrains Mono";font-style:normal;font-weight:400 500' in html
     with np.load(out / "predictions.npz", allow_pickle=False) as predictions:
         for row in artifact["rows"]:
             values = predictions[row["key"]]

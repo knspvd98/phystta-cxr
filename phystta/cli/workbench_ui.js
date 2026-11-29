@@ -98,22 +98,45 @@ function numberCell(value, places=3, missing="Undefined") {
   return `<span class="metric-main"${precision}>${precision ? fmt(value,places) : missing}</span>`;
 }
 
-function scoreChange(before, after) {
-  if (![before,after].every(Number.isFinite)) return "—";
-  const delta = after-before;
-  const shown = Number(delta.toFixed(decisionPlaces));
-  const direction = shown > 0 ? "favourable" : shown < 0 ? "unfavourable" : "";
-  return `<span class="metric-main ${direction}" title="${delta}">${signed(shown || 0,decisionPlaces)}</span>`;
+function deltaValue(value, direction, places=decisionPlaces) {
+  if (!Number.isFinite(value)) return "—";
+  const shown = Number(value.toFixed(places)) || 0;
+  return `<span class="metric-main delta-pill${direction && shown ? " "+direction : ""}" title="${value}">${signed(shown,places)}</span>`;
 }
 
-function metricCell(stats, {delta=false}={}) {
+function columnDomain(rows, metric, includeZero=false) {
+  const values = rows.flatMap(row=>{
+    const {value,ci95} = row.metrics[metric];
+    return [value,...(hasInterval(ci95) ? ci95 : [])].filter(Number.isFinite);
+  });
+  if (includeZero) values.push(0);
+  if (!values.length) return null;
+  const lo = Math.min(...values), hi = Math.max(...values);
+  return lo===hi ? [lo-.005,hi+.005] : [lo,hi];
+}
+
+function intervalTrack(stats, domain, method, places, includeZero) {
+  if (!domain || !Number.isFinite(stats.value)) return "";
+  const [lo,hi] = domain;
+  const x = value => (4+48*(value-lo)/(hi-lo)).toFixed(2);
+  const whisker = hasInterval(stats.ci95) ? stats.ci95.map(x) : null;
+  const color = (methodMarks[method] ?? methodMarks.source).color;
+  return `<svg class="interval-track" width="56" height="12" viewBox="0 0 56 12" aria-hidden="true" data-domain="${lo},${hi}">
+    <title>Shared column scale ${fmt(lo,places)} to ${fmt(hi,places)}</title>
+    <path stroke="var(--control-edge)" d="M4 6H52"/>
+    ${includeZero ? `<path class="interval-zero" stroke="var(--muted)" d="M${x(0)} 1V11"/>` : ""}
+    ${whisker ? `<path class="interval-whisker" stroke="${color}" d="M${whisker[0]} 3V9M${whisker[0]} 6H${whisker[1]}M${whisker[1]} 3V9"/>` : ""}
+    <circle fill="${color}" cx="${x(stats.value)}" cy="6" r="2.2"/></svg>`;
+}
+
+function metricCell(stats, {domain,method,delta=false}) {
   const places = delta ? decisionPlaces : 3;
   const [lo,hi] = hasInterval(stats.ci95) ? stats.ci95 : [];
   const direction = delta && hasInterval(stats.ci95) && Number.isFinite(stats.value)
     ? (hi<0 ? "favourable" : lo>0 ? "unfavourable" : "") : "";
-  const value = delta ? signed(stats.value,places) : fmt(stats.value,places);
-  return `<span class="metric-main ${direction}"${Number.isFinite(stats.value) ? ` title="${stats.value}"` : ""}>${value}</span>
-    <small class="interval" aria-label="95% interval ${esc(ciText(stats.ci95,places))}">${ciText(stats.ci95,places)}</small>`;
+  return `<span class="metric-cluster">${delta ? deltaValue(stats.value,direction,places) : numberCell(stats.value,places,"—")}
+    <small class="interval" aria-label="95% interval ${esc(ciText(stats.ci95,places))}">${hasInterval(stats.ci95) ? ciText(stats.ci95,places) : "—"}</small>
+    ${intervalTrack(stats,domain,method,places,delta)}</span>`;
 }
 
 function properties(pairs) {
@@ -130,7 +153,7 @@ function sourceDimensions(uri) {
     const raw = atob(uri.split(",")[1].slice(0,36));
     const width = (raw.charCodeAt(16)<<24)+(raw.charCodeAt(17)<<16)+(raw.charCodeAt(18)<<8)+raw.charCodeAt(19);
     const height = (raw.charCodeAt(20)<<24)+(raw.charCodeAt(21)<<16)+(raw.charCodeAt(22)<<8)+raw.charCodeAt(23);
-    return width>0 && height>0 ? `${width} × ${height} px` : "Saved grayscale image";
+    return width>0 && height>0 ? `${width}×${height}` : "Saved grayscale image";
   } catch {
     return "Saved grayscale image";
   }
@@ -173,7 +196,7 @@ function renderShifts(run) {
   const attribution = run.dataset.source === "https://doi.org/10.5281/zenodo.10519652"
     ? ' · <a href="https://doi.org/10.5281/zenodo.10519652">MedMNIST+</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>' : "";
   const stage = paired ? `<div class="image-stage" data-zoom="${state.zoom}" aria-label="Paired image plates">
-    ${plate("Clean reference",reference,`Test row ${caseId} · ${sourceDimensions(reference)}`,"clean-plate")}
+    ${plate("Clean reference",reference,`Clean · ${sourceDimensions(reference)}`,"clean-plate")}
     ${plate(state.level===0 ? "Identity transform" : family.name,image,`${state.level===0 ? "Clean" : `Intensity ${fmt(state.level,2)}`} · ${state.zoom===2?"2× inspection":"Fit"}`,"shifted-plate")}
     </div><p class="caption plate-notes">${esc(run.dataset.attribution || "Synthetic stripe phantom · held-out simulated patient.")}${attribution}</p>`
     : `<p class="aggregate-note">${run.cases.length ? "Paired images unavailable for this condition." : "Image examples omitted at export."}
@@ -182,52 +205,53 @@ function renderShifts(run) {
     const before = clean.find(ref=>ref.method===row.method);
     const data = paired ? [before.example_predictions[state.caseIndex],row.example_predictions[state.caseIndex]]
       : [before.metrics.auroc.value,row.metrics.auroc.value];
-    return dataRow(run.methods[row.method],[...data.map(value=>numberCell(value,4,"—")),scoreChange(...data)],
+    const delta = data.every(Number.isFinite) ? data[1]-data[0] : null;
+    return dataRow(run.methods[row.method],[...data.map(value=>numberCell(value,4,"—")),deltaValue(delta,delta>0 ? "favourable" : "unfavourable")],
       {method:row.method,selectable:true,active:row.method===state.method});
   });
   const comparisonTitle = paired ? "Positive-class scores" : "Cohort discrimination";
   const cols = [["Method",false],[paired ? "Clean" : "Clean AUROC",true],[paired ? "Shifted" : "Shifted AUROC",true],["Δ",true]];
-  const transform = `<section class="transform">${paired ? "<h2>Applied transform</h2>" : paneHeader("Applied transform")}
+  const transform = `<section class="transform">${paneHeader("Applied transform")}
       <div class="transform-details"><p class="caption">${esc(state.level===0 ? "Matched clean input." : family.description)}</p>
       <dl class="transform-fields">${params.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div></section>`;
   const scoresPanel = `<section>${paneHeader(comparisonTitle,'<span class="caption">Δ = Shifted − Clean</span>')}
       ${table(cols,scores,{label:comparisonTitle,dense:true})}</section>`;
   const inspection = paired
-    ? `<div class="shift-plate-layout"><section class="shift-stage" aria-label="Paired image inspection">${stage}</section>
-        <aside class="reading-column">${transform}${scoresPanel}</aside></div>`
-    : `${stage}
-        <div class="aggregate-layout">${transform}${scoresPanel}</div>`;
+    ? `<div class="shift-plate-layout"><section class="panel shift-stage" aria-label="Paired image inspection">${stage}</section>
+        <aside class="panel reading-column">${scoresPanel}${transform}</aside></div>`
+    : `<div class="panel aggregate-panel">${stage}
+        <div class="aggregate-layout">${scoresPanel}${transform}</div></div>`;
   return `${workspaceStart("Technical shifts",familyControl(run)+controls+stations(run)+viewControl)}
-    ${inspection}<section class="shift-analysis">${intensityPlot(run,"task-auroc","auroc","Task AUROC by intensity",1240,245,true)}</section>`;
+    <div class="work-area">${inspection}${intensityPlot(run,"task-auroc","auroc","Task AUROC by intensity",1240,225,true)}</div>`;
 }
 
 function renderRepresentations(run) {
   const chosen = selected(run);
   const cols = [["Method",false],["Linear AUROC",true],["RBF AUROC",true],["Feature RMS",true],["Δ Brier / 95% CI",true]];
-  const rows = scenario(run).map(row=>dataRow(run.methods[row.method],[
+  const measured = scenario(run);
+  const domain = columnDomain(measured,"delta_brier",true);
+  const rows = measured.map(row=>dataRow(run.methods[row.method],[
     numberCell(row.nuisance?.linear,3,"—"),numberCell(row.nuisance?.rbf,3,"—"),numberCell(row.distortion_rms,4,"—"),
-    metricCell(row.metrics.delta_brier,{delta:true}),
+    metricCell(row.metrics.delta_brier,{domain,method:row.method,delta:true}),
   ],{method:row.method,selectable:true,active:row.method===state.method}));
   const traceRows = familyRows(run,state.method);
   const probes = [["linear","Linear probe","circle",""],["rbf","RBF probe","open","2 4"]].map(([key,name,mark,dash])=>({
     id:key,name,mark,dash,color:(methodMarks[state.method] ?? methodMarks.source).color,selected:true,
     points:traceRows.map(row=>({x:row.level,y:row.nuisance?.[key]})),
   }));
-  const methodNote = state.level===0 ? "— at Clean. Probes compare clean and shifted representations."
-    : "— for linear-head MEMO, which has no shift-decoding probe.";
+  const methodNote = state.level===0 ? "No probe at Clean." : "No probe for linear-head MEMO.";
   return `${workspaceStart("Representations",familyControl(run)+stations(run))}
+    <div class="work-area representations-workspace">
     <div class="representations-composition">
-    <section class="method-pane">${paneHeader("Method comparison",`<span class="caption mono">${countText(chosen.support.rows)} paired observations</span>`)}
-      ${table(cols,rows,{label:"Representation method comparison",dense:true})}
-      <p class="caption table-context">${methodNote}</p>
-      <p class="caption table-context">Δ Brier uses the frozen source at the same intensity. Feature RMS is in source representation units.</p></section>
-    <section class="probe-composition" aria-label="Representation plots">
-      ${chart({id:"probe",title:"Nuisance decodability",series:probes,width:690,height:231,xLabel:"Transform intensity",xKey:"Intensity",yLabel:"Probe AUROC",
+    <section class="panel method-pane">${paneHeader("Method comparison",`<span class="caption mono">${countText(chosen.support.rows)} paired observations</span>`)}
+      ${table(cols,rows,{label:"Representation method comparison",className:"method-table"})}
+      <p class="caption table-context">${methodNote} Δ Brier compares to source. Feature RMS is in source units. CI tracks share a scale.</p></section>
+      ${chart({id:"probe",title:"Nuisance decodability",series:probes,width:610,height:245,xLabel:"Transform intensity",xKey:"Intensity",yLabel:"Probe AUROC",
         xTicks:run.config.levels,severity:true,active:state.level,reference:.5,referenceLabel:"0.50 chance",stableLegend:true,
         unavailable:state.method==="entropy" ? "No shift-decoding probe for linear-head MEMO" : "No measured nuisance results.",
         caption:run.methods[state.method]})}
-      ${intensityPlot(run,"task-brier","brier","Brier by intensity",690,216)}
-    </section></div>`;
+    </div>
+    ${intensityPlot(run,"task-brier","brier","Brier by intensity",1240,240,true)}</div>`;
 }
 
 function calibrationPoints(calibration) {
@@ -258,8 +282,11 @@ function renderReliability(run) {
     x:(hist.edges[i]+hist.edges[i+1])/2, y, bin:[hist.edges[i],hist.edges[i+1]],
   })));
   const cols = [["Method",false],["AUROC / 95% CI",true],["Brier / 95% CI",true],["Confidence ECE",true]];
-  const rows = scenario(run).map(row=>dataRow(run.methods[row.method],[
-    metricCell(row.metrics.auroc),metricCell(row.metrics.brier),numberCell(row.ece),
+  const measuredRows = scenario(run);
+  const aurocDomain = columnDomain(measuredRows,"auroc");
+  const brierDomain = columnDomain(measuredRows,"brier");
+  const rows = measuredRows.map(row=>dataRow(run.methods[row.method],[
+    metricCell(row.metrics.auroc,{domain:aurocDomain,method:row.method}),metricCell(row.metrics.brier,{domain:brierDomain,method:row.method}),numberCell(row.ece),
   ],{method:row.method,selectable:true,active:row.method===state.method}));
   const monitor = run.monitor ? disclosure("monitor","Controlled monitoring",
     `<p class="caption">${esc(run.monitor.protocol)}</p>`+table(
@@ -270,31 +297,33 @@ function renderReliability(run) {
         fmt(row.median_detection_delay_windows,1),
       ])), {label:"Controlled monitoring results",dense:true})) : "";
   const telemetry = [
-    ["Mean predictive entropy", `${fmt(chosen.predictive_entropy_mean)} nats`],
+    ["Entropy", `${fmt(chosen.predictive_entropy_mean)} nats`],
     ["ECE", fmt(chosen.ece)],
-    ["n", `${countText(chosen.support.rows)} / ${countText(chosen.support.positives)} positive`],
+    ["n =", `${countText(chosen.support.rows)} / ${countText(chosen.support.positives)} pos`],
   ];
   const scope = disclosure("scope","Methodology & scope",
     `<p class="caption">Confidence is max(p, 1−p) at a 0.5 classification threshold. View sensitivity measures dispersion over fixed translations.</p>
      <ul class="scope-list">${run.dataset.limitations.map(item=>`<li>${esc(item)}</li>`).join("")}</ul>`);
-  return `${workspaceStart("Reliability",familyControl(run)+stations(run)+methodControl(run))}
-    <dl class="telemetry" aria-label="Selected method telemetry">${telemetry.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join("")}</dl>
+  const readouts = `<dl class="telemetry" aria-label="Selected method telemetry">${telemetry.map(([key,value])=>
+    `<div><dt${key==="Entropy" ? ' title="Mean predictive entropy"' : ""}>${key}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
+  return `${workspaceStart("Reliability",familyControl(run)+stations(run)+methodControl(run)+readouts)}
+    <div class="work-area">
     <div class="reliability-composition">
       <section class="reliability-calibration" aria-label="Calibration evidence">
-      ${chart({id:"calibration",title:"Confidence calibration",series:calibration,width:778,height:285,
+      ${chart({id:"calibration",title:"Confidence calibration",series:calibration,width:800,height:274,
         xLabel:"Predicted confidence (proportion)",yLabel:"Observed accuracy (proportion)",
         xKey:"Confidence",yKey:"Accuracy",xTicks:[.50,.60,.70,.80,.90,1],identity:true,stableLegend:true,caption:"Marker size shows the number of observations in each confidence bin."})}
       </section>
       <div class="reliability-diagnostics">
-      ${chart({id:"risk",title:"Risk–coverage",series:risk,width:650,height:147,xLabel:"Coverage (proportion)",yLabel:"Error rate (0–1)",
+      ${chart({id:"risk",title:"Risk–coverage",series:risk,width:590,height:140,xLabel:"Coverage (proportion)",yLabel:"Error rate (0–1)",
         xKey:"Coverage",yKey:"Error rate",fullCoverage:true})}
-      ${chart({id:"sensitivity",title:"View sensitivity",series:[histogram],width:650,height:139,
+      ${chart({id:"sensitivity",title:"View sensitivity",series:[histogram],width:590,height:132,
         xLabel:"Probability SD over five translations",yLabel:"Observations",xTicks:[0,.10,.20,.30,.40,.50],histogram:true,
         xKey:"Probability SD",yKey:"Count"})}</div>
-    </div><section class="performance-pane">${paneHeader("Held-out performance",
-      `<span class="caption">Paired intervals resample by ${esc(run.dataset.unit)} (${countText(chosen.support.clusters)} units).</span>`)}
-      ${table(cols,rows,{label:"Held-out performance",dense:true})}</section>
-    <section class="reliability-disclosures" aria-label="Reliability details">${scope}${monitor}</section>`;
+    </div><section class="panel performance-pane">${paneHeader("Held-out performance",
+      `<span class="caption">Paired intervals resample by ${esc(run.dataset.unit)} (${countText(chosen.support.clusters)} units). CI tracks share a scale per column.</span>`)}
+      ${table(cols,rows,{label:"Held-out performance",className:"method-table"})}
+    <section class="reliability-disclosures" aria-label="Reliability details">${scope}${monitor}</section></section></div>`;
 }
 
 function runName(run) {
@@ -357,12 +386,14 @@ function runRecord(run) {
     ["Code revision",run.code.git_sha_or_repo_fingerprint,true],["Split unit",run.dataset.unit,false],
   ];
   const assets = run.id===primary.id
-    ? run.artifacts.filter(name=>/^[a-z0-9][a-z0-9_.-]*$/i.test(name)).map(name=>
-      `<li><a href="${esc(name)}" download target="_blank" rel="noopener">${esc(name)}</a></li>`).join("") : "";
-  return `<div class="run-details"><section>${paneHeader("Run provenance")}${properties(scope)}</section>
-    <section>${paneHeader("Cohorts")}${table([["Split",false],["Observations",true],["Positive",true],["Clusters",true]],cohortRows,{label:"Cohorts",dense:true})}
+    ? run.artifacts.filter(name=>/^[a-z0-9][a-z0-9_.-]*$/i.test(name)).map(name=>{
+      const extension = name.match(/\.[^.]+$/)?.[0] ?? "";
+      return `<li><a href="${esc(name)}" download target="_blank" rel="noopener">${esc(extension ? name.slice(0,-extension.length) : name)}<span data-extension="${esc(extension)}">${esc(extension)}</span></a></li>`;
+    }).join("") : "";
+  return `<div class="run-details"><section class="panel">${paneHeader("Run provenance")}${properties(scope)}</section>
+    <section class="panel">${paneHeader("Cohorts")}${table([["Split",false],["Observations",true],["Positive",true],["Clusters",true]],cohortRows,{label:"Cohorts",dense:true})}
       <p class="caption table-context">${esc(run.preprocessing)}</p></section></div>
-    <section class="artifact-pane">${paneHeader("Experiment artifacts",
+    <section class="panel artifact-pane">${paneHeader("Experiment artifacts",
       `<button class="figure-export" type="button" data-download-json data-focus="download-json">${downloadIcon}Download experiment JSON</button>`)}
       ${assets ? `<ul class="artifact-links">${assets}</ul>` : '<p class="caption table-context">Bundle-local files are available from the embedded experiment’s own export.</p>'}
       ${disclosure("config","Resolved configuration",settingsTable(run.config))}
@@ -385,17 +416,18 @@ function renderExperiments(run) {
     comparisonBody = `<p class="inline-status">${choices.length ? "Choose a comparison experiment." : "Import another experiment JSON to compare."}</p>`;
   } else if (comparison.compatibility !== run.compatibility) {
     comparisonBody = `<section class="key-diff">
-      <h3 class="inline-status"><span aria-hidden="true">≠</span> Incompatible evaluation keys</h3>
+      <div class="inline-status"><h3 class="comparison-status incompatible"><span aria-hidden="true">≠</span> <span>Incompatible evaluation keys</span></h3></div>
       ${properties([["Active key",run.compatibility,true],["Comparison key",comparison.compatibility,true]])}</section>`;
   } else {
     const rows = familyRows(run,state.method).map(row=>{
       const matched = comparison.rows.find(entry=>entry.key===row.key);
       const a = row.metrics.brier.value;
       const b = matched?.metrics.brier.value;
-      return dataRow(levelText(row.level),[numberCell(a),numberCell(b),signed(Number.isFinite(a) && Number.isFinite(b) ? b-a : null)]);
+      const delta = Number.isFinite(a) && Number.isFinite(b) ? b-a : null;
+      return dataRow(levelText(row.level),[numberCell(a),numberCell(b),deltaValue(delta,delta<0 ? "favourable" : "unfavourable")]);
     });
     comparisonBody = `<section>${paneHeader("Brier comparison by intensity",
-      `<span class="caption">Compatible runs · ${esc(run.shifts[state.family].name)} · ${esc(run.methods[state.method])}</span>`)}
+      `<span class="comparison-status">Compatible runs</span><span class="caption">${esc(run.shifts[state.family].name)} · ${esc(run.methods[state.method])}</span>`)}
       ${table([["Intensity",false],[`Active · ${run.id.slice(-6)}`,true],[`Comparison · ${comparison.id.slice(-6)}`,true],["Δ Brier",true]],rows,
         {label:"Compatible run Brier scores",dense:true})}<p class="caption table-context">Δ Brier is comparison minus active. Differences are aggregate.</p></section>`;
   }
@@ -405,10 +437,10 @@ function renderExperiments(run) {
   }
   return `${workspaceStart("Experiments")}
     <div class="experiment-composition"><aside class="catalogue">${paneHeader("Run catalogue")}<ul class="run-list">${list}</ul></aside>
-    <section class="record" aria-label="Experiment record">${paneHeader(run.dataset.name,
+    <section class="record" aria-label="Experiment record"><section class="panel">${paneHeader(run.dataset.name,
       `<span class="caption">${esc(run.dataset.evidence)} · ${countText(run.cohorts.test.rows)} held-out observations</span>`)}
       <div class="record-controls sub-toolbar">${compareControl}${comparison?.compatibility===run.compatibility ? familyControl(run)+methodControl(run) : ""}</div>
-      ${comparisonBody}${runRecord(run)}</section></div>`;
+      ${comparisonBody}</section>${runRecord(run)}</section></div>`;
 }
 
 function supportedExperiment(run) {
@@ -484,6 +516,7 @@ function render({focus=document.activeElement?.dataset.focus, headingFocus=false
   root.dataset.route=state.route;
   for (const [selector,top] of scrollPanes) root.querySelector(selector)?.scrollTo(0,top);
   runStatus.textContent = `${run.dataset.name} · ${run.dataset.evidence}`;
+  document.querySelector(".tier-dot").title = run.dataset.evidence;
   document.title = `${root.querySelector("h1").textContent} · PhysTTA-CXR`;
   applyPan();
   paintFeedback();

@@ -7,10 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FONTS = (
-    ("IBM Plex Mono", "normal", "400", "plex-mono-400"),
-    ("IBM Plex Mono", "normal", "500", "plex-mono-500"),
-    ("IBM Plex Sans", "normal", "400", "plex-sans-400"),
-    ("IBM Plex Sans", "normal", "500", "plex-sans-500"),
+    ("Inter", "inter-400-500", "Inter-OFL.txt"),
+    ("JetBrains Mono", "jetbrains-mono-400-500", "JetBrainsMono-OFL.txt"),
 )
 
 
@@ -18,13 +16,13 @@ def workbench_template() -> str:
     """Inline the presentation and font assets for a network-free HTML file."""
     fonts = ROOT / "workbench_fonts"
     rules = []
-    for family, style, weight, name in FONTS:
+    for family, name, _ in FONTS:
         data = b64encode((fonts / f"{name}.woff2").read_bytes()).decode("ascii")
         rules.append(
-            f'@font-face{{font-family:"{family}";font-style:{style};font-weight:{weight};'
+            f'@font-face{{font-family:"{family}";font-style:normal;font-weight:400 500;'
             f'font-display:swap;src:url(data:font/woff2;base64,{data}) format("woff2");}}'
         )
-    licenses = (fonts / "Plex-OFL.txt").read_text(encoding="utf-8")
+    licenses = "\n\n".join((fonts / license_name).read_text(encoding="utf-8") for _, _, license_name in FONTS)
     html = (ROOT / "explorer.html").read_text(encoding="utf-8")
     for key, name in (("STYLE", "workbench.css"), ("CHARTS", "workbench_charts.js"), ("UI", "workbench_ui.js")):
         html = html.replace(f"__WORKBENCH_{key}__", (ROOT / name).read_text(encoding="utf-8"))
