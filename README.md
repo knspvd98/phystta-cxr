@@ -1,4 +1,6 @@
-<img src="docs/assets/header.svg" width="100%" alt="PhysTTA-CXR — reliability under technical image shifts.">
+# PhysTTA-CXR
+
+[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10 or newer">
@@ -7,11 +9,17 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-687a87?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p><a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
+<p><a href="https://knspvd98.github.io/phystta-cxr/">Live workbench</a> · <a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
 
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 
 This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). The current experiments and configurations postdate the publication.
+
+| Representations & CI whiskers | Calibration & reliability |
+| :---: | :---: |
+| [![Representation comparisons with confidence-interval whiskers, nuisance probes, and Brier curves](docs/assets/representations.png)](docs/assets/representations.png) | [![Reliability with calibration, risk–coverage, view sensitivity, and held-out metrics](docs/assets/reliability.png)](docs/assets/reliability.png) |
+
+The workbench views show the deduplicated 621-image PneumoniaMNIST evaluation. [Paired benchmark guide](docs/bounded_benchmark.md) · [Design specification](docs/DESIGN_SPEC.md)
 
 ## What it evaluates
 
@@ -55,10 +63,6 @@ open outputs/cpu/index.html
 ```
 
 The portable workflow fits a frozen source model, evaluates four representation edits or controls and a test-time adaptation baseline, and generates held-out reliability and probe reports. The [paired benchmark guide](docs/bounded_benchmark.md) covers the real-image profile, results, run comparison and artifacts.
-
-[![PhysTTA workbench comparing a clean PneumoniaMNIST image against a controlled blur](docs/assets/workbench-shifts.png)](docs/assets/workbench-shifts.png)
-
-The screenshot uses the deduplicated 621-image radiograph run. [Reliability view](docs/assets/workbench-reliability.png) · [Design specification](docs/DESIGN_SPEC.md)
 
 The [MIMIC-CXR acquisition-context workflow](docs/canonical_public_mimic_experiment_contract.md) prepares credentialed source data, validates the frozen model and runs the native experiment stages. Install with `python -m pip install -e ".[full]"` for optional model integrations and multilabel stratification.
 
