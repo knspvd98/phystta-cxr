@@ -22,7 +22,16 @@ This repository extends the published [chest radiography reliability study](http
 | How reliable are predictions? | Discrimination, calibration, underdiagnosis across groups, uncertainty and selective prediction. |
 | How does the decision policy transfer? | Shift-aware policies and frozen external evaluation. |
 
+[![PneumoniaMNIST baseline response to horizontal blur: AUROC and change in Brier score](docs/assets/blur-response.png)](docs/assets/blur-response.png)
+
+An existing baseline example on PneumoniaMNIST: 624 paired test images, pooled-pixel logistic regression and horizontal blur. [Saved metrics](docs/assets/blur-response.json) · [Dataset source](https://doi.org/10.5281/zenodo.10519652).
+
+<details>
+<summary>Study architecture</summary>
+
 [![Study diagram showing the technical shift, model evaluation, and decision-policy paths](docs/assets/architecture.png)](docs/assets/architecture.png)
+
+</details>
 
 The simulated shifts approximate changes in image space. Compare them with real acquisition variability before drawing conclusions about robustness. PhysTTA is for research use only.
 
