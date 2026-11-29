@@ -1,4 +1,6 @@
+import base64
 import json
+import re
 
 import numpy as np
 import pytest
@@ -17,6 +19,12 @@ def test_cpu_benchmark_exports_aligned_held_out_artifacts(tmp_path):
     assert artifact["cohorts"]["test"]["clusters"] * 2 == artifact["cohorts"]["test"]["rows"]
     assert manifest["compatibility"] == artifact["compatibility"]
     assert len(artifact["rows"]) == 5 * 6
+    html = (out / "index.html").read_text()
+    embedded = html.split('<script id="experiment-data" type="application/json">', 1)[1].split("</script>", 1)[0]
+    assert json.loads(embedded) == artifact
+    font_data = re.findall(r"data:font/woff2;base64,([A-Za-z0-9+/=]+)", html)
+    assert len(font_data) == 6
+    assert all(base64.b64decode(face).startswith(b"wOF2") for face in font_data)
     with np.load(out / "predictions.npz", allow_pickle=False) as predictions:
         for row in artifact["rows"]:
             values = predictions[row["key"]]

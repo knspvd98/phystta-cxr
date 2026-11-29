@@ -74,4 +74,4 @@ pythonpath = ["."]
 addopts = "-ra"
 
 [tool.setuptools.package-data]
-"phystta.cli" = ["explorer.html"]
+"phystta.cli" = ["explorer.html", "workbench.css", "workbench_*.js", "workbench_fonts/*.woff2", "workbench_fonts/*.txt"]

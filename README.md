@@ -58,7 +58,7 @@ The portable workflow fits a frozen source model, evaluates four representation 
 
 [![PhysTTA workbench comparing a clean PneumoniaMNIST image against a controlled blur](docs/assets/workbench-shifts.png)](docs/assets/workbench-shifts.png)
 
-The screenshot uses the deduplicated 621-image radiograph run. [Reliability view](docs/assets/workbench-reliability.png)
+The screenshot uses the deduplicated 621-image radiograph run. [Reliability view](docs/assets/workbench-reliability.png) · [Design specification](docs/DESIGN_SPEC.md)
 
 The [MIMIC-CXR acquisition-context workflow](docs/canonical_public_mimic_experiment_contract.md) prepares credentialed source data, validates the frozen model and runs the native experiment stages. Install with `python -m pip install -e ".[full]"` for optional model integrations and multilabel stratification.
 

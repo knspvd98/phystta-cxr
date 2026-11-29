@@ -33,6 +33,7 @@ from phystta.utils.io import metric_report_json, repo_fingerprint, sha256_file, 
 
 from .cpu_demo import features, phantoms
 from .radiograph_benchmark import image_features
+from .workbench import render_workbench, workbench_template
 
 LEVELS = (0.0, 0.25, 0.5, 0.75, 1.0)
 FIT_LEVEL = 0.5
@@ -368,8 +369,8 @@ def run(args):
     config["source_model"] = {"name": model_name, "C": model.C, "validation_brier": val_scores}
     rows, predictions, representations, images = evaluated_scenarios(cohorts, encoder, model, config, case_rows)
     code = repo_fingerprint()
-    template = Path(__file__).with_name("explorer.html")
-    code["workbench_template_sha256"] = sha256_file(template)
+    template = workbench_template()
+    code["workbench_template_sha256"] = hashlib.sha256(template.encode("utf-8")).hexdigest()
     code["dependency_versions"] = package_versions()
     protocol = {"dataset": dataset["identity"], "unit": dataset["unit"], "task": dataset["task"],
                 "cohorts": {name: details["fingerprint"] for name, details in cohort_summary.items()},
@@ -412,9 +413,7 @@ def write_result(out, experiment, predictions, representations, test, model, tem
     experiment["artifacts"] = declared + ["artifact_manifest.json", "code_fingerprint.json", "input_artifact_hashes.json"]
     payload = metric_report_json(experiment)
     (out / "experiment.json").write_text(payload + "\n", encoding="utf-8")
-    inline = payload.replace("<", "\\u003c")
-    (out / "index.html").write_text(template.read_text(encoding="utf-8").replace("__EXPERIMENT__", inline),
-                                    encoding="utf-8")
+    (out / "index.html").write_text(render_workbench(payload, template=template), encoding="utf-8")
 
     manifest = {"run_id": experiment["id"], "compatibility": experiment["compatibility"],
                 "resolved_config_dump": experiment["config"], "dataset": experiment["dataset"],
