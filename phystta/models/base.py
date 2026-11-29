@@ -43,16 +43,25 @@ class BaseModel(nn.Module):
         return (self.predict_proba(x) >= threshold).float()
 
     def enable_dropout(self) -> None:
-        for m in self.modules():
-            if isinstance(m, nn.Dropout):
-                m.train()
+        for module in self.modules():
+            if isinstance(module, (nn.Dropout, nn.Dropout1d, nn.Dropout2d, nn.Dropout3d,
+                                   nn.AlphaDropout, nn.FeatureAlphaDropout)) and module.p > 0:
+                module.train()
 
+    @torch.no_grad()
     def mc_dropout_predict(self, x: torch.Tensor, passes: int = 20) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return mean probability and predictive entropy across dropout passes."""
+        if passes < 2:
+            raise ValueError("MC dropout requires at least two inference passes")
+        flags = [(module, module.training) for module in self.modules()]
+        self.eval()
         self.enable_dropout()
-        probs = []
-        for _ in range(passes):
-            probs.append(self.predict_proba(x).unsqueeze(0))
-        probs = torch.cat(probs, dim=0)
-        mean = probs.mean(dim=0)
-        entropy = -(mean * torch.log(mean + 1e-8) + (1 - mean) * torch.log(1 - mean + 1e-8))
-        return mean, entropy
+        try:
+            if not any(module.training for module, _ in flags):
+                raise ValueError("MC dropout requires an active dropout layer")
+            mean = torch.stack([self.predict_proba(x) for _ in range(passes)]).mean(dim=0)
+            entropy = -(torch.special.xlogy(mean, mean) + torch.special.xlogy(1 - mean, 1 - mean))
+            return mean, entropy
+        finally:
+            for module, training in flags:
+                module.training = training

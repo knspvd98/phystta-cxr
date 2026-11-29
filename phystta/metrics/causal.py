@@ -92,7 +92,7 @@ def aipw_ate(
     if len(np.unique(T)) < 2:
         return {"ate": float("nan"), "ate_se": float("nan"), "positivity_violation_rate": 1.0, "n": len(T)}
     splitter = GroupKFold(n_splits=n_splits) if groups is not None else KFold(n_splits=n_splits, shuffle=True, random_state=seed)
-    terms = []
+    terms = np.full(len(Y), np.nan)
     violations = 0
     total = 0
     for train_idx, test_idx in splitter.split(X, T, groups=groups):
@@ -112,13 +112,19 @@ def aipw_ate(
         m1 = mu1.predict(X_te)
         m0 = mu0.predict(X_te)
         term = (m1 - m0) + (T_te * (Y_te - m1) / e) - ((1 - T_te) * (Y_te - m0) / (1 - e))
-        terms.append(term)
+        terms[test_idx] = term
         violations += int(((e <= eps) | (e >= 1.0 - eps)).sum())
         total += len(e)
-    all_terms = np.concatenate(terms, axis=0)
-    ate = float(np.mean(all_terms))
-    ate_se = float(np.std(all_terms, ddof=1) / np.sqrt(len(all_terms))) if len(all_terms) > 1 else float("nan")
-    return {"ate": ate, "ate_se": ate_se, "positivity_violation_rate": float(violations / max(total, 1)), "n": int(len(all_terms))}
+    ate = float(np.mean(terms))
+    labels = np.arange(len(terms)) if groups is None else np.asarray(groups)
+    unique, inverse = np.unique(labels, return_inverse=True)
+    centered = np.bincount(inverse, weights=terms - ate)
+    n_clusters = len(unique)
+    ate_se = float("nan")
+    if n_clusters > 1:
+        ate_se = float(np.sqrt(n_clusters / (n_clusters - 1) * (centered ** 2).sum()) / len(terms))
+    return {"ate": ate, "ate_se": ate_se, "positivity_violation_rate": float(violations / max(total, 1)),
+            "n": len(terms), "n_clusters": n_clusters}
 
 
 def aipw_from_potential_outcomes(
@@ -144,10 +150,20 @@ def aipw_from_potential_outcomes(
         raise ValueError("Length mismatch between X and potential outcomes")
     if not (0.0 < assign_prob < 1.0):
         raise ValueError("assign_prob must be in (0,1)")
+    valid = np.isfinite(y0) & np.isfinite(y1) & np.isfinite(X).all(axis=1)
+    X, y0, y1 = X[valid], y0[valid], y1[valid]
+    if groups is not None:
+        groups = np.asarray(groups).reshape(-1)[valid]
+    n_clusters = len(X) if groups is None else len(np.unique(groups))
+    if n_clusters < 2:
+        return {"ate": float("nan"), "ate_se": float("nan"), "n": len(X), "n_clusters": n_clusters,
+                "ate_true": float((y1 - y0).mean()) if len(X) else float("nan"), "assign_prob": assign_prob}
+    n_splits = min(n_splits, n_clusters)
     rng = np.random.default_rng(seed)
     T = rng.binomial(1, assign_prob, size=len(X)).astype(int)
     Y = np.where(T == 1, y1, y0)
     est = aipw_ate(X, T, Y, groups=groups, n_splits=n_splits, seed=seed)
+    est["n_clusters"] = n_clusters
     est["ate_true"] = float(np.mean(y1 - y0))
     est["assign_prob"] = float(assign_prob)
     return est

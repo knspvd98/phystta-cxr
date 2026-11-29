@@ -84,7 +84,7 @@ def eval_metrics(
 ) -> dict:
     if thresholds is None:
         raise ValueError("eval_metrics requires explicit thresholds; fixed 0.5 defaults are disallowed.")
-    valid = labels >= 0
+    valid = np.isin(labels, (0, 1)) & np.isfinite(probs)
     probs_flat = probs[valid].reshape(-1)
     labels_flat = labels[valid].reshape(-1)
     if probs.ndim == 2:
@@ -135,7 +135,7 @@ def _estimate_source_label_priors(labels: np.ndarray) -> list[float]:
     priors: list[float] = []
     for c in range(labels.shape[1]):
         yc = labels[:, c]
-        valid = yc >= 0
+        valid = np.isin(yc, (0, 1))
         if valid.sum() == 0:
             priors.append(float("nan"))
         else:
@@ -381,7 +381,7 @@ def per_label_operating_stats(
         name = label_cols[c] if c < len(label_cols) else f"class_{c}"
         yc = y[:, c]
         pc = p[:, c]
-        valid = yc >= 0
+        valid = np.isin(yc, (0, 1)) & np.isfinite(pc)
         n_valid = int(valid.sum())
         if n_valid == 0:
             out[name] = {

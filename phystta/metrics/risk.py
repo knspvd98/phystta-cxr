@@ -61,7 +61,7 @@ def risk_coverage_inputs_multilabel(
     if th.shape[0] != p.shape[1]:
         raise ValueError("threshold length mismatch")
 
-    valid = y >= 0
+    valid = np.isfinite(p) & np.isin(y, (0, 1))
     preds = (p >= th[None, :]).astype(int)
     fn = ((preds == 0) & (y == 1) & valid).astype(float)
     fp = ((preds == 1) & (y == 0) & valid).astype(float)

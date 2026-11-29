@@ -15,7 +15,7 @@ def aggregate_by_domain(df: pd.DataFrame, label_col: str = "label", prob_col: st
     for domain, sub in df.groupby(domain_col):
         labels = sub[label_col].values
         probs = sub[prob_col].values
-        valid = labels >= 0
+        valid = np.isin(labels, (0, 1)) & np.isfinite(probs)
         probs = probs[valid]
         labels = labels[valid]
         if len(labels) == 0:

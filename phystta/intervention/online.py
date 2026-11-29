@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from typing import List, Optional
+import math
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from .eraser import BaseEraser, SteeringEraser, load_eraser
 
@@ -36,29 +38,47 @@ class FastSteeringAdaptor(nn.Module):
     ):
         super().__init__()
         self.eraser = steering_eraser
-        self.register_buffer("probe_w", probe_w)
-        self.head_w = head_w
+        if not math.isfinite(ridge_lambda) or ridge_lambda <= 0 or not math.isfinite(guard_eps) or guard_eps < 0:
+            raise ValueError("ridge_lambda must be finite and positive and guard_eps finite and nonnegative")
+        V = steering_eraser.V.detach()
+        dtype = torch.float64 if V.dtype == torch.float64 else torch.float32
+        self.register_buffer("probe_w", probe_w.detach().to(device=V.device, dtype=dtype).clone())
+        head = None if head_w is None else torch.atleast_2d(head_w.detach()).to(self.probe_w).clone()
+        self.register_buffer("head_w", head, persistent=False)
         self.ridge_lambda = ridge_lambda
         self.guard_eps = guard_eps
 
-        V = steering_eraser.V.detach()
-        w = probe_w.detach().unsqueeze(1)  # [D,1]
-        A = V.T @ (w @ w.T) @ V
-        if head_w is not None:
-            H = head_w.detach()
-            A = A + V.T @ (H.T @ H) @ V
-        A = A + ridge_lambda * torch.eye(A.shape[0], device=A.device, dtype=A.dtype)
-        self.register_buffer("A_inv", torch.inverse(A))
+        V = V.to(dtype)
+        w = V.T @ self.probe_w
+        system = torch.outer(w, w)
+        if head is not None:
+            projected_head = head @ V
+            system = system + projected_head.T @ projected_head
+        system = system + ridge_lambda * torch.eye(system.shape[0], device=system.device, dtype=dtype)
+        self.register_buffer("system", system)
+
+    def _load_from_state_dict(self, state_dict, prefix, *args):
+        legacy = prefix + "A_inv"
+        if legacy in state_dict and prefix + "system" not in state_dict:
+            inverse = state_dict.pop(legacy)
+            inverse = inverse.to(self.system)
+            identity = torch.eye(inverse.shape[0], device=inverse.device, dtype=inverse.dtype)
+            state_dict[prefix + "system"] = torch.linalg.solve(inverse, identity)
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        V = self.eraser.V
-        w = self.probe_w
-        b = (z @ w)  # [N]
-        vtw = (V.T @ w).view(1, -1)  # [1,K]
-        rhs = b.view(-1, 1) * vtw  # [N,K]
-        alpha = (self.A_inv @ rhs.T).T  # [N,K]
-        z_edit = z - alpha @ V.T
-        return z_edit
+        dtype = torch.float64 if self.system.dtype == torch.float64 else torch.float32
+        V = self.eraser.V.detach().to(dtype)
+        w = self.probe_w.to(dtype)
+        rhs = (z.to(dtype) @ w).unsqueeze(1) * (V.T @ w)
+        alpha = torch.linalg.solve(self.system.to(dtype), rhs.T).T
+        delta = alpha @ V.T
+        if self.head_w is not None:
+            # Limit each sample's change under the supplied linear head.
+            shift = (delta @ self.head_w.to(dtype).T).abs().amax(dim=-1, keepdim=True)
+            scale = self.guard_eps / shift.clamp_min(torch.finfo(dtype).tiny)
+            delta = delta * torch.where(shift <= self.guard_eps, 1, scale)
+        return (z.to(dtype) - delta).to(z.dtype)
 
 
 class EntropySteeringAdaptor(nn.Module):
@@ -66,26 +86,36 @@ class EntropySteeringAdaptor(nn.Module):
         super().__init__()
         self.eraser = steering_eraser
         self.head = head
+        if steps < 0 or not math.isfinite(lr) or lr <= 0 or not math.isfinite(guard_eps) or guard_eps < 0:
+            raise ValueError("Invalid entropy steering steps, learning rate or penalty tolerance")
         self.steps = steps
         self.lr = lr
         self.guard_eps = guard_eps
 
+    @torch.inference_mode(False)
+    @torch.enable_grad()
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        V = self.eraser.V.detach()
-        alpha = torch.zeros(z.shape[0], V.shape[1], device=z.device, dtype=z.dtype, requires_grad=True)
-        opt = torch.optim.SGD([alpha], lr=self.lr)
-        with torch.no_grad():
-            logits0 = self.head(z).detach()
-        for _ in range(self.steps):
-            opt.zero_grad()
-            z_edit = z - alpha @ V.T
-            logits = self.head(z_edit)
-            probs = torch.sigmoid(logits)
-            entropy = -(probs * torch.log(probs + 1e-8) + (1 - probs) * torch.log(1 - probs + 1e-8)).mean()
-            guard = (logits - logits0).pow(2).mean()
-            loss = entropy + torch.relu(guard - self.guard_eps)
-            loss.backward()
-            opt.step()
+        z = z.detach().clone()
+        V = self.eraser.V.detach().clone()
+        alpha = z.new_zeros((z.shape[0], V.shape[1]), requires_grad=True)
+        flags = [(module, module.training) for module in self.head.modules()]
+        self.head.eval()
+        try:
+            with torch.no_grad():
+                logits0 = self.head(z).detach()
+            for _ in range(self.steps):
+                logits = self.head(z - alpha @ V.T)
+                if logits.dtype in {torch.float16, torch.bfloat16}:
+                    logits = logits.float()
+                probs = torch.sigmoid(logits)
+                entropy = probs * F.softplus(-logits) + (1 - probs) * F.softplus(logits)
+                change = (logits - logits0).square().mean(dim=1)
+                loss = (entropy.mean(dim=1) + F.relu(change - self.guard_eps)).sum()
+                (gradient,) = torch.autograd.grad(loss, alpha)
+                alpha = (alpha - self.lr * gradient).detach().requires_grad_()
+        finally:
+            for module, training in flags:
+                module.training = training
         return z - alpha.detach() @ V.T
 
 

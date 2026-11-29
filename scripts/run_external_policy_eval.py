@@ -62,7 +62,7 @@ def eval_metrics(
 ) -> dict:
     if thresholds is None:
         raise ValueError("eval_metrics requires explicit thresholds; fixed 0.5 defaults are disallowed.")
-    valid = labels >= 0
+    valid = np.isin(labels, (0, 1)) & np.isfinite(probs)
     probs_flat = probs[valid].reshape(-1)
     labels_flat = labels[valid].reshape(-1)
     if probs.ndim == 2:

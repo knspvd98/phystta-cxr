@@ -14,7 +14,7 @@ def auroc_per_class(labels: np.ndarray, probs: np.ndarray) -> Dict[int, float]:
     for i in range(probs.shape[1]):
         y = labels[:, i]
         p = probs[:, i]
-        valid = y >= 0
+        valid = np.isin(y, (0, 1)) & np.isfinite(p)
         if valid.sum() < 2:
             continue
         yv = y[valid]
@@ -38,7 +38,7 @@ def auprc_per_class(labels: np.ndarray, probs: np.ndarray) -> Dict[int, float]:
     for i in range(probs.shape[1]):
         y = labels[:, i]
         p = probs[:, i]
-        valid = y >= 0
+        valid = np.isin(y, (0, 1)) & np.isfinite(p)
         if valid.sum() < 2:
             continue
         try:

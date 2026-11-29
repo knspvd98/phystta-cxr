@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -177,6 +178,11 @@ def test_run_public_mainline_resume_skips_success_marked_stage(tmp_path: Path):
                     str(probes_dir / "probes.pt"),
                     str(probes_dir / "artifact_manifest.json"),
                 ],
+                "input_hashes": {str(cfg.model.encoder.head_path): None},
+                "output_hashes": {
+                    str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in (probes_dir / "probes.pt", probes_dir / "artifact_manifest.json")
+                },
             },
             indent=2,
         ),

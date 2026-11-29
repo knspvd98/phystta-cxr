@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysTTA · Research workbench</title>
+<style>
+:root{color-scheme:light;--paper:#f5f7f8;--panel:#fff;--ink:#172c3a;--muted:#4b616d;--rule:#ccd6da;--teal:#096d65;--nav:#132831;--blue:#306689;--burnt:#9a4829;font:15px/1.48 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink)}
+button,select,input{font:inherit;color:inherit}
+button,select,.button{border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:6px 10px}
+button,.button,select{cursor:pointer}
+button:hover,.button:hover,select:hover{border-color:var(--teal)}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #207db5;outline-offset:3px}
+h1,h2,p,figure{margin:0}
+a{color:var(--teal)}
+.status:empty{display:none}
+.mast{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 30px;background:var(--nav);color:#fff;border-bottom:3px solid #2c847c}
+.identity{display:flex;align-items:center;gap:13px;min-width:0}
+.mark{display:grid;place-items:center;width:31px;height:31px;border:1px solid #5cafab;color:#8bd6ce;font-size:20px;flex:none}
+.identity strong{display:block;font-size:17px;letter-spacing:.015em;line-height:1.2}
+.identity span:last-child{color:#b7cfda;font-size:12px}
+.mast a{color:#cfebe6;text-decoration-color:#688f91;font-size:13px}
+.shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:calc(100vh - 64px)}
+.rail{padding:23px 16px;background:#e9eff1;border-right:1px solid var(--rule)}
+.rail h2{font-size:12px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin:0 10px 8px}
+.rail nav{display:grid;gap:3px;margin-bottom:28px}
+.rail nav button{border:0;border-left:3px solid transparent;text-align:left;background:transparent;border-radius:0;padding:8px 8px;color:var(--ink)}
+.rail nav button:hover{background:#dfe9eb}
+.rail nav [aria-current="page"]{border-color:var(--teal);background:#d9e8e7;font-weight:700;color:#125b54}
+.run-control{margin:0 9px;display:grid;gap:6px}
+.run-control select{width:100%;min-width:0}
+#add-runs{width:100%;text-align:left;margin-top:5px}
+.status{margin-top:4px;color:var(--muted);overflow-wrap:anywhere}
+#run-meta{margin-top:19px;padding:14px 9px;color:var(--muted);border-top:1px solid var(--rule);font-size:13px;overflow-wrap:anywhere}
+#run-meta strong{display:block;margin-bottom:5px;color:var(--teal)}
+.work{width:min(100%,1480px);padding:24px 28px 32px;margin-inline:auto}
+.context{padding-bottom:17px}
+h1{font-size:clamp(25px,3vw,34px);font-weight:675;letter-spacing:-.035em;line-height:1.2}
+.context p{margin-top:5px;color:var(--muted)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:9px 17px;margin-bottom:19px;padding:12px 0;border-block:1px solid var(--rule)}
+.toolbar label{display:grid;gap:3px;color:var(--muted);font-size:12px;font-weight:650}
+.toolbar select{max-width:225px;color:var(--ink);font-size:14px;font-weight:500}
+.workspace{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:23px;align-items:start}
+.workspace.equal{grid-template-columns:repeat(2,minmax(0,1fr))}
+h2{font-size:16px;letter-spacing:-.012em;margin-bottom:8px}
+.group{min-width:0;margin-bottom:24px}
+.group p{color:var(--muted)}
+.images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:#25393f}
+.images figure{background:#1b2b32;text-align:center;color:#d5e2e7}
+.images img{display:block;margin:auto;width:min(100%,310px);aspect-ratio:1;image-rendering:pixelated}
+.images figcaption{padding:6px 3px;border-top:1px solid #3f5159;font-size:12px}
+.caption{font-size:12px;color:var(--muted);margin-top:8px}
+.inspector dl,.manifest dl{display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1fr);margin:0}
+dl div{display:contents}
+dt,dd{border-top:1px solid var(--rule);padding:7px 0;margin:0;overflow-wrap:anywhere}
+dt{color:var(--muted);padding-right:7px}
+.table-wrap{overflow:auto;border-block:1px solid var(--rule)}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-variant-numeric:tabular-nums}
+caption{text-align:left;padding:8px 9px;color:var(--muted)}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid #e1e7ea;white-space:nowrap}
+th{background:#eaf0f2;color:#344c59;font-size:12px}
+th:first-child,td:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+tr.selected td{background:#edf6f4}
+td small{display:block;color:var(--muted);font-size:11px}
+.plot-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.plot-head h2{margin:0}
+.plot-head button{font-size:12px;white-space:nowrap}
+.plot{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--rule)}
+.notice{border-left:3px solid #6c8c94;background:#e9eff1;padding:10px 12px;color:#334d58;margin-bottom:16px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:7px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:13px;height:3px;vertical-align:middle;margin-right:4px}
+details{border-top:1px solid var(--rule);padding:8px 0;margin-top:13px}
+summary{cursor:pointer;font-weight:650}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;background:#eaf0f2;font-size:12px}
+.scope{margin:12px 0;padding-left:20px}
+.scope li{margin-bottom:3px}
+footer{border-top:1px solid var(--rule);color:var(--muted);padding-top:12px;font-size:12px}
+@media(max-width:1020px){.shell{grid-template-columns:190px minmax(0,1fr)}.work{padding-inline:20px}.workspace{gap:15px}}
+@media(max-width:780px){.shell{display:block}.rail{padding:9px 14px;border-right:0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}.rail h2,#run-meta{display:none}.rail nav{display:flex;flex-wrap:wrap;margin:0;gap:2px}.rail nav button{border-left:0;border-bottom:2px solid transparent;padding:6px}.run-control{margin:0;max-width:210px}.run-control label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.mast{padding-inline:15px}.work{padding:16px}.workspace,.workspace.equal{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.rail{display:block}.run-control{display:flex;flex-wrap:wrap;margin-top:6px;max-width:none}.run-control select{width:auto;max-width:55%}#add-runs{width:auto;margin:0}#import-status{width:100%}.mast a{font-size:11px}.toolbar{gap:6px 9px}.toolbar select{max-width:180px}.identity{gap:8px}th,td{padding:7px 8px}}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="identity"><span class="mark" aria-hidden="true">⊞</span><div><strong>PhysTTA-CXR</strong><span>Research workbench</span></div></div>
+  <a href="https://doi.org/10.52167/1609-1817-2026-144-3-300-312">Original publication</a>
+</header>
+<div class="shell">
+  <aside class="rail">
+    <h2>Workspace</h2>
+    <nav aria-label="Research workspace">
+      <button data-tab="shift" aria-current="page">Technical shifts</button>
+      <button data-tab="representation">Representations</button>
+      <button data-tab="reliability">Reliability</button>
+      <button data-tab="compare">Experiments</button>
+    </nav>
+    <div class="run-control">
+      <label for="run">Active experiment</label>
+      <select id="run"></select>
+      <button id="add-runs">Add experiment JSON</button>
+      <input id="files" type="file" accept=".json,application/json" multiple hidden>
+      <p id="import-status" class="status" role="status"></p>
+    </div>
+    <div id="run-meta"></div>
+  </aside>
+  <main class="work">
+    <div class="context"><h1 id="heading"></h1><p id="subheading"></p></div>
+    <div id="controls" class="toolbar"></div>
+    <div id="workspace"></div>
+    <footer>Research use only. Unsuitable for clinical diagnosis.</footer>
+  </main>
+</div>
+<script type="application/json" id="embedded">__EXPERIMENT__</script>
+<script>
+"use strict";
+const primary = JSON.parse(document.querySelector("#embedded").textContent);
+const runs = new Map([[primary.id, primary]]);
+const state = {tab:"shift", run:primary.id, shift:Object.keys(primary.shifts)[0], level:.5, method:"projection", example:0, comparison:""};
+const $ = (selector) => document.querySelector(selector);
+const escape = (s) => String(s ?? "").replace(/[&<>"']/g, character => ({
+  "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+})[character]);
+const fmt = (value, digits=3) => Number.isFinite(value) ? value.toFixed(digits) : "Undefined";
+const count = (value) => Number.isSafeInteger(value) ? String(value) : "Undefined";
+const signed = (value) => Number.isFinite(value) ? (value > 0 ? "+" : "") + value.toFixed(3) : "Undefined";
+const ci = (metric) => Array.isArray(metric?.ci95) && metric.ci95.length === 2 && metric.ci95.every(Number.isFinite) ? `[${metric.ci95.map(x => fmt(x)).join(", ")}]` : "Undefined interval";
+const methodColors = ["#182e3c","#087d79","#a65234","#806b2e","#735da5","#3b7794"];
+const compareColors = [methodColors[0], methodColors[1]];
+const titles = {
+  shift:["Technical shifts","Inspect paired image-space transformations and their effect on model scores."],
+  representation:["Representation analysis","Measure retained nuisance information and changes to the task representation."],
+  reliability:["Reliability evaluation","Inspect discrimination, calibration and selective prediction on the held-out cohort."],
+  compare:["Experiment comparison","Review provenance, compare aligned protocols and export experimental artifacts."]
+};
+
+function option(value, name, selected) {
+  return `<option value="${escape(value)}"${String(value) === String(selected) ? " selected" : ""}>${escape(name)}</option>`;
+}
+function control(id, label, values, selected) {
+  return `<label for="${id}">${label}<select id="${id}">${values.map(([value,name]) => option(value,name,selected)).join("")}</select></label>`;
+}
+function table(columns, body, description="") {
+  return `<div class="table-wrap"><table>${description ? `<caption>${escape(description)}</caption>` : ""}
+    <thead><tr>${columns.map(column => `<th scope="col">${escape(column)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function cells(label, values, selected=false) {
+  return `<tr${selected ? ' class="selected"' : ""}><td>${escape(label)}</td>${values.map(value => `<td>${value}</td>`).join("")}</tr>`;
+}
+function items(data) {
+  return Object.entries(data).map(([key,val]) => `<div><dt>${escape(key)}</dt><dd>${escape(val)}</dd></div>`).join("");
+}
+function chart(title, series, xLabel, yLabel, domains=[[0,1],[0,1]], identity=false) {
+  const w=540, h=270, left=55, top=33, right=517, bottom=216;
+  const [xd,yd] = domains;
+  const X = (x) => left + (x-xd[0])/(xd[1]-xd[0])*(right-left);
+  const Y = (y) => bottom - (y-yd[0])/(yd[1]-yd[0])*(bottom-top);
+  const ticks = (domain) => Array.from({length:5}, (_,i) => domain[0]+i*(domain[1]-domain[0])/4);
+  const digits = yd[1] > 5 ? 0 : 2;
+  const axes = ticks(yd).map(y => `<line x1="${left}" y1="${Y(y)}" x2="${right}" y2="${Y(y)}" stroke="#dce5e8"/><text x="${left-9}" y="${Y(y)+4}" text-anchor="end">${fmt(y,digits)}</text>`).join("")
+    + ticks(xd).map(x => `<text x="${X(x)}" y="${bottom+21}" text-anchor="middle">${fmt(x,2)}</text>`).join("");
+  const paths = series.map(({values,color,name,bars=false}) => {
+    const entries = values.filter(([x,y]) => Number.isFinite(x) && Number.isFinite(y)).sort((a,b) => a[0]-b[0]);
+    if (bars) return entries.map(([x,y], i) => {
+      const width = Math.max(2,(right-left)/Math.max(entries.length,1)*.8);
+      return `<rect x="${X(x)-width/2}" y="${Y(y)}" width="${width}" height="${Math.max(0,bottom-Y(y))}" fill="${color}" opacity=".75"><title>${escape(name)}: ${y} observations, bin center ${fmt(x)}</title></rect>`;
+    }).join("");
+    const line = entries.map(([x,y]) => `${X(x)},${Y(y)}`).join(" ");
+    return `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.1"/>` +
+      entries.map(([x,y,count]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="3.3" stroke="white" stroke-width=".8" fill="${color}"><title>${escape(name)}: ${fmt(x)}, ${fmt(y)}${Number.isFinite(count) ? `, n=${count}` : ""}</title></circle>`).join("");
+  }).join("");
+  return `<section class="group plot-section"><div class="plot-head"><h2>${escape(title)}</h2>
+      <button data-export-svg="${escape(title)}" aria-label="Export ${escape(title)} SVG">SVG</button></div>
+    <svg class="plot" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(title)}" viewBox="0 0 ${w} ${h}">
+      <title>${escape(title)}</title><rect width="${w}" height="${h}" fill="white"/>
+      <g font-family="system-ui,sans-serif" fill="#324a57" font-size="11">${axes}
+      <path d="M${left} ${top}V${bottom}H${right}" stroke="#82959f" fill="none"/>
+      ${identity ? `<line x1="${X(xd[0])}" y1="${Y(xd[0])}" x2="${X(xd[1])}" y2="${Y(xd[1])}" stroke="#5f747d" stroke-dasharray="4 4"/>` : ""}
+      ${paths}<text x="${(left+right)/2}" y="257" text-anchor="middle" font-size="12">${escape(xLabel)}</text>
+      <text transform="translate(15,125) rotate(-90)" text-anchor="middle" font-size="12">${escape(yLabel)}</text></g></svg>
+      <div class="legend">${series.map(({name,color}) => `<span><i style="background:${color}"></i>${escape(name)}</span>`).join("")}</div></section>`;
+}
+function scenario(run, level=state.level) {
+  return run.rows.filter(row => row.shift === state.shift && row.level === level);
+}
+function metricSeries(run, key) {
+  return Object.entries(run.methods).map(([id,name],i) => ({
+    name, color:methodColors[i % methodColors.length],
+    values:run.rows.filter(row => row.shift === state.shift && row.method === id).map(row => [row.level,row.metrics[key].value])
+  }));
+}
+function selected(run) {
+  return scenario(run).find(row => row.method === state.method);
+}
+function displayImage(uri, alt) {
+  const ok = typeof uri === "string" && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(uri);
+  return ok ? `<img src="${uri}" alt="${escape(alt)}">` : "";
+}
+function shiftLab(run) {
+  const clean = scenario(run,0);
+  const condition = scenario(run);
+  const row = selected(run);
+  const shift = run.shifts[state.shift];
+  const images = run.cases.length ? `<div class="images">
+    <figure>${displayImage(run.images[clean[0].scenario]?.[state.example], "Clean held-out image")}<figcaption>Clean reference</figcaption></figure>
+    <figure>${displayImage(run.images[row.scenario]?.[state.example], "The same image under the selected transform")}<figcaption>${escape(shift.name)} · intensity ${fmt(state.level,2)}</figcaption></figure>
+    </div><p class="caption">${escape(run.dataset.attribution || "Synthetic stripe phantom · held-out simulated patient.")}
+      ${run.dataset.source === "https://doi.org/10.5281/zenodo.10519652" ? '<a href="https://doi.org/10.5281/zenodo.10519652">MedMNIST+</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>' : ""}</p>`
+    : '<div class="notice">This run contains aggregate results. Image examples were omitted at export.</div>';
+  const params = Object.fromEntries(Object.entries(row.parameters).filter(([key]) =>
+    ["applied_kernel_px","motion_axis","glare_sigma_px","glare_weight"].includes(key)).map(([key,value]) =>
+      [{applied_kernel_px:"Kernel length (px)",motion_axis:"Axis",glare_sigma_px:"Gaussian sigma (px)",glare_weight:"Mixing weight"}[key],
+       typeof value === "number" ? Number(value.toPrecision(4)) : value]));
+  const parameters = state.level ? items(params) : items({"Transform":"Identity reference"});
+  const measurements = condition.map(item => {
+    const ref = clean.find(x => x.method === item.method);
+    const values = run.cases.length ? [fmt(ref.example_predictions[state.example]),fmt(item.example_predictions[state.example])]
+      : [fmt(ref.metrics.auroc.value),fmt(item.metrics.auroc.value)];
+    return cells(run.methods[item.method],values,item.method === state.method);
+  }).join("");
+  const scores = run.cases.length ? ["Method","Clean score","Shifted score"] : ["Method","Clean AUROC","Shifted AUROC"];
+  return `<div class="workspace">
+    <section class="group"><h2>Paired image inspection</h2>${images}</section>
+    <div class="inspector"><section class="group"><h2>Transform settings</h2><p>${escape(shift.description)}</p>
+      <dl>${parameters}</dl><p class="caption">Controlled image-space perturbation.</p></section>
+      <section class="group"><h2>${run.cases.length ? "Positive-class scores" : "Cohort discrimination"}</h2>
+       ${table(scores,measurements)}</section></div></div>
+    ${chart("Task discrimination by intensity",metricSeries(run,"auroc"),"Transform intensity","AUROC")}`;
+}
+function representation(run) {
+  const row = selected(run);
+  const methods = scenario(run);
+  const body = methods.map(item => cells(run.methods[item.method],[
+    fmt(item.nuisance?.linear),fmt(item.nuisance?.rbf),fmt(item.distortion_rms,4),
+    `${signed(item.metrics.delta_brier.value)}<small>${ci(item.metrics.delta_brier)}</small>`
+  ],item.method === row.method)).join("");
+  const colors = compareColors;
+  const probes = [["linear","Linear probe"],["rbf","RBF probe"]].map(([key,name],i) => ({
+    name,color:colors[i],values:run.rows.filter(r => r.shift===state.shift && r.method===state.method)
+      .map(r => [r.level,r.nuisance?.[key]])}));
+  return `<section class="group"><h2>Decodability, distortion and task effect</h2>
+      ${table(["Method","Linear probe AUROC","RBF probe AUROC","Feature RMS edit","Δ Brier · paired 95% CI"],body,
+      `${count(row.support.rows)} paired observations · Brier differences use the frozen source at this intensity`)}
+      <p class="caption">Probe comparisons use clean versus shifted image pairs. Probe AUROC reflects the fitted probe's ability to distinguish them. Feature RMS is measured in the source representation's units.</p></section>
+    <div class="workspace equal">
+      ${chart("Nuisance probes by intensity",probes,"Transform intensity","Probe AUROC")}
+      ${chart("Task Brier score by intensity",metricSeries(run,"brier"),"Transform intensity","Brier score")}
+    </div>`;
+}
+function reliability(run) {
+  const row = selected(run);
+  const method = run.methods[row.method];
+  const baseline = scenario(run).find(r => r.method==="source");
+  const use = row.method === "source" ? [row] : [baseline,row];
+  const curves = use.map((r,i) => ({name:run.methods[r.method],color:compareColors[i],
+    values:r.calibration.confidence.map((x,j) => [x,r.calibration.accuracy[j],r.calibration.count[j]])}));
+  const risks = use.map((r,i) => ({name:run.methods[r.method],color:compareColors[i],
+    values:r.risk.coverage.map((x,j) => [x,r.risk.risk[j]])}));
+  const hist = row.view_sensitivity;
+  const sensitivity = [{name:method,color:compareColors[1],bars:true,values:hist.count.map((n,i) => [(hist.edges[i]+hist.edges[i+1])/2,n])}];
+  const results = scenario(run).map(r => cells(run.methods[r.method], [
+    `${fmt(r.metrics.auroc.value)}<small>${ci(r.metrics.auroc)}</small>`,
+    `${fmt(r.metrics.brier.value)}<small>${ci(r.metrics.brier)}</small>`,fmt(r.ece),
+    `${count(r.support.rows)} / ${count(r.support.positives)}`
+  ],r.method===state.method)).join("");
+  const monitor = run.monitor ? `<details><summary>Controlled monitoring evaluation</summary>
+    <p>${escape(run.monitor.protocol)}</p>${table(["Mean step offset (SD)","False alert windows","Detected streams","Median delay (windows)"],
+      run.monitor.results.map(r => cells(fmt(r.mean_offset_sd,1),[`${count(r.false_alert_windows)} / ${count(r.null_windows)}`,
+        r.post_change_alert_streams === null ? "Undefined" : `${count(r.post_change_alert_streams)} / ${count(r.streams)}`,
+        fmt(r.median_detection_delay_windows,1)])).join(""))}</details>` : "";
+  return `<div class="workspace equal">
+      ${chart("Confidence calibration",curves,"Predicted confidence","Observed accuracy",[[.5,1],[0,1]],true)}
+      ${chart("Risk–coverage",risks,"Coverage","Error rate")}
+    </div><section class="group"><h2>Held-out performance</h2>
+    ${table(["Method","AUROC · 95% CI","Brier · 95% CI","Confidence ECE","Evaluated / positive"],results,
+      `Paired 95% intervals resample by ${run.dataset.unit} (${count(row.support.clusters)} units).`)}
+    <p class="caption">Confidence is max(p, 1−p), with a classification threshold of 0.5. Selected mean predictive entropy is ${fmt(row.predictive_entropy_mean)} nats.</p></section>
+    <div class="workspace equal">
+      ${chart("Prediction sensitivity across views",sensitivity,"Probability standard deviation","Observations",[[0,.5],[0,Math.max(4,...hist.count)*1.04]])}
+      <section class="group"><h2>Reliability scope</h2><p>View sensitivity uses five fixed input translations. It measures sensitivity to those views.</p>
+        <ul class="scope">${run.dataset.limitations.map(s => `<li>${escape(s)}</li>`).join("")}</ul></section>
+    </div>${monitor}`;
+}
+function provenance(run) {
+  const rows = Object.entries(run.cohorts).map(([name,cohort]) => cells(name,[cohort.rows,cohort.positives,cohort.clusters].map(count))).join("");
+  const assets = run.id === primary.id ? run.artifacts.filter(name => /^[a-z0-9_.-]+$/i.test(name)).map(
+    name => `<a href="${name}" download>${escape(name)}</a>`).join(" · ") : "";
+  return `<div class="workspace equal"><section class="group manifest"><h2>Run provenance</h2>
+    <dl>${items({"Run ID":run.id,"Evidence":run.dataset.evidence,"Dataset":run.dataset.name,"Target":run.dataset.task,
+      "Model":run.config.source_model.name,"Code revision":run.code.git_sha_or_repo_fingerprint,
+      "Split unit":run.dataset.unit})}</dl></section><section class="group"><h2>Cohorts</h2>
+    ${table(["Split","Observations","Positive","Clusters"],rows)}
+    <p class="caption">${escape(run.preprocessing)}</p></section></div>
+    <section class="group"><h2>Experiment artifacts</h2>
+    <button data-json-export>Download experiment JSON</button>
+    ${assets ? `<p class="caption">${assets}</p>` : ""}
+    <details><summary>Resolved configuration</summary><pre>${escape(JSON.stringify(run.config,null,2))}</pre></details>
+    <details><summary>Dataset and code fingerprints</summary><pre>${escape(JSON.stringify({dataset:run.dataset,cohorts:run.cohorts,code:run.code},null,2))}</pre></details>
+    </section>`;
+}
+function compare(run) {
+  const other = runs.get(state.comparison);
+  let comparison = '<p class="notice">Add another completed experiment to compare it here.</p>';
+  if (other) {
+    if (other.compatibility !== run.compatibility) {
+      comparison = '<p class="notice" role="status">Comparison unavailable. The cohort, task, preprocessing, shift grid or resampling protocol differs.</p>';
+    } else {
+      const columns = ["Condition",run.id,other.id,"Δ Brier"];
+      const body = run.rows.filter(r => r.shift === state.shift && r.method === state.method).map(left => {
+        const right = other.rows.find(r => r.key === left.key);
+        const a=left.metrics.brier.value, b=right?.metrics.brier?.value;
+        return cells(fmt(left.level,2),[fmt(a),fmt(b),Number.isFinite(a) && Number.isFinite(b) ? signed(b-a) : "Undefined"]);
+      }).join("");
+      comparison = `<section class="group"><h2>Brier score by intensity</h2>${table(columns,body,
+        `${run.methods[state.method]} · ${run.shifts[state.shift].name} · aggregate differences without paired cross-run intervals`)}</section>`;
+    }
+    const keys = [...new Set([...Object.keys(run.config),...Object.keys(other.config)])];
+    const diffs = keys.filter(key => JSON.stringify(run.config[key]) !== JSON.stringify(other.config[key]));
+    if (diffs.length) comparison += `<details open><summary>Configuration differences</summary>${table(["Setting","Active","Comparison"],
+      diffs.map(key => cells(key,[escape(JSON.stringify(run.config[key])),escape(JSON.stringify(other.config[key]))])).join(""))}</details>`;
+  }
+  return comparison + provenance(run);
+}
+function render(focusId) {
+  const run = runs.get(state.run);
+  if (!(state.shift in run.shifts)) state.shift = Object.keys(run.shifts)[0];
+  if (!(state.method in run.methods)) state.method = Object.keys(run.methods)[0];
+  if (!run.config.levels.includes(state.level)) state.level = run.config.levels[0];
+  if (state.example >= run.cases.length) state.example = 0;
+  if (state.comparison === state.run) state.comparison = "";
+  const [heading,subhead] = titles[state.tab];
+  $("#heading").textContent = heading;
+  $("#subheading").textContent = subhead;
+  $("#run").innerHTML = [...runs.values()].map(e => option(e.id,e.dataset.name + (runs.size>1 ? ` · ${e.id.slice(-6)}` : ""),state.run)).join("");
+  $("#run-meta").innerHTML = `<strong>${escape(run.dataset.evidence)}</strong> ${escape(run.id)}<br>${count(run.cohorts.test.rows)} held-out observations`;
+  let controls = control("shift","Shift family",Object.entries(run.shifts).map(([key,s]) => [key,s.name]),state.shift);
+  if (state.tab !== "compare") controls += control("level","Intensity",run.config.levels.map(v=>[v,fmt(v,2)]),state.level);
+  controls += control("method","Method",Object.entries(run.methods),state.method);
+  if (state.tab==="shift" && run.cases.length) {
+    controls += control("example","Image example",run.cases.map((id,i)=>[i,`Test row ${id}`]),state.example);
+  }
+  if (state.tab==="compare") {
+    controls += control("comparison","Compare with",[["","Select experiment"],...[...runs.values()].filter(r=>r.id!==run.id)
+      .map(r=>[r.id,`${r.dataset.name} · ${r.id.slice(-6)}`])],state.comparison);
+  }
+  $("#controls").innerHTML = controls;
+  $("#workspace").innerHTML = ({shift:shiftLab,representation,reliability,compare})[state.tab](run);
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+function download(text, filename, mime) {
+  const url=URL.createObjectURL(new Blob([text],{type:mime}));
+  const link=document.createElement("a");
+  link.href=url; link.download=filename; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function supported(experiment) {
+  return experiment?.schema === 1 && typeof experiment.id === "string" && /^[a-z0-9-]+$/.test(experiment.id)
+    && /^[a-f0-9]{64}$/.test(experiment.compatibility) && typeof experiment.dataset?.name === "string"
+    && Array.isArray(experiment.dataset.limitations) && experiment.cohorts?.test?.rows > 0
+    && Array.isArray(experiment.config?.levels) && experiment.config.levels.length
+    && experiment.config.source_model && experiment.code && Array.isArray(experiment.artifacts)
+    && Array.isArray(experiment.cases) && experiment.images && Object.keys(experiment.shifts || {}).length
+    && Object.keys(experiment.methods || {}).length && Array.isArray(experiment.rows)
+    && Object.keys(experiment.shifts).every(shift => experiment.config.levels.every(level =>
+      Object.keys(experiment.methods).every(method => experiment.rows.some(row => row.shift===shift
+        && row.level===level && row.method===method && row.metrics?.brier && row.metrics?.auroc
+        && row.metrics.delta_brier && row.support && row.parameters
+        && Array.isArray(row.example_predictions)
+        && Array.isArray(row.calibration?.confidence) && Array.isArray(row.calibration.accuracy)
+        && Array.isArray(row.calibration.count) && Array.isArray(row.risk?.coverage)
+        && Array.isArray(row.risk.risk) && Array.isArray(row.view_sensitivity?.count)
+        && Array.isArray(row.view_sensitivity.edges)))));
+}
+document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>{
+  document.querySelectorAll("[data-tab]").forEach(item=>item.removeAttribute("aria-current"));
+  button.setAttribute("aria-current","page");
+  state.tab=button.dataset.tab; render();
+}));
+$("#controls").addEventListener("change",event=>{
+  state[event.target.id] = ["level","example"].includes(event.target.id) ? Number(event.target.value) : event.target.value;
+  render(event.target.id);
+});
+$("#run").addEventListener("change",event=>{state.run=event.target.value;render("run");});
+$("#add-runs").addEventListener("click",()=>$("#files").click());
+$("#files").addEventListener("change",async event=>{
+  const feedback=[];
+  for (const file of event.target.files) {
+    try {
+      const run=JSON.parse(await file.text());
+      if (!supported(run)) throw new Error("unsupported experiment");
+      if (runs.has(run.id)) { feedback.push(`${file.name} is already loaded.`); continue; }
+      runs.set(run.id,run); feedback.push(`Added ${run.dataset.name}.`);
+    } catch {
+      feedback.push(`Could not load ${file.name}. Choose an exported experiment.json.`);
+    }
+  }
+  $("#import-status").textContent=feedback.join(" ");
+  event.target.value="";
+  render();
+});
+$("#workspace").addEventListener("click",event=>{
+  const button=event.target.closest("button");
+  if (!button) return;
+  if ("exportSvg" in button.dataset) {
+    const panel = button.closest(".plot-section");
+    const svg = panel.querySelector("svg").cloneNode(true);
+    const ns = "http://www.w3.org/2000/svg";
+    const addLabel = (value, x, y, color, size) => {
+      const label = document.createElementNS(ns,"text");
+      for (const [key, setting] of Object.entries({x,y,fill:color,"font-size":size,"font-family":"system-ui,sans-serif"})) {
+        label.setAttribute(key,String(setting));
+      }
+      label.textContent = value;
+      svg.append(label);
+    };
+    svg.setAttribute("viewBox","0 0 540 322");
+    svg.querySelector("rect").setAttribute("height","322");
+    addLabel(button.dataset.exportSvg,55,19,"#172c3a",14);
+    panel.querySelectorAll(".legend span").forEach((item,index) => {
+      addLabel(item.textContent,55+(index%3)*156,279+Math.floor(index/3)*15,item.firstElementChild.style.background,10);
+    });
+    addLabel(state.run + " · " + runs.get(state.run).shifts[state.shift].name,55,312,"#4b616d",9);
+    const key = button.dataset.exportSvg.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+    download(new XMLSerializer().serializeToString(svg),`${state.run}-${state.shift}-${state.level}-${key}.svg`,"image/svg+xml");
+  }
+  if ("jsonExport" in button.dataset) download(JSON.stringify(runs.get(state.run),null,2),`${state.run}.json`,"application/json");
+});
+render();
+</script>
+</body>
+</html>
