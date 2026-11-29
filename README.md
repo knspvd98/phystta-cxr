@@ -56,6 +56,10 @@ open outputs/cpu/index.html
 
 The portable workflow fits a frozen source model, evaluates four representation edits or controls and a test-time adaptation baseline, and generates held-out reliability and probe reports. The [paired benchmark guide](docs/bounded_benchmark.md) covers the real-image profile, results, run comparison and artifacts.
 
+[![PhysTTA workbench comparing a clean PneumoniaMNIST image against a controlled blur](docs/assets/workbench-shifts.png)](docs/assets/workbench-shifts.png)
+
+The screenshot uses the deduplicated 621-image radiograph run. [Reliability view](docs/assets/workbench-reliability.png)
+
 The [MIMIC-CXR acquisition-context workflow](docs/canonical_public_mimic_experiment_contract.md) prepares credentialed source data, validates the frozen model and runs the native experiment stages. Install with `python -m pip install -e ".[full]"` for optional model integrations and multilabel stratification.
 
 Obtain datasets under their own access terms. For supported datasets and the fields needed for each evaluation, see the [dataset guide](docs/public_dataset_capabilities.md) and [label harmonization rules](docs/external_label_harmonization.md).
