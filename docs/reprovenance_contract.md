@@ -41,3 +41,12 @@ Artifact-loading contract:
 Interpretation rule:
 - If the sidecars are missing, the artifact is not considered scientifically attributable.
 - If external labels were harmonized or figures were generated, the corresponding manifest/figure sidecars are part of the attributable artifact surface.
+
+
+## Portable benchmark and native resume
+
+The portable benchmark writes a new directory per invocation. Cohort summaries contain evaluated row counts, positive counts, resampling cluster counts and content fingerprints. The manifest binds these to the archive or fixture identity, code hash, source weight hash, resolved configuration and output hashes. Prediction and representation arrays share ordered test case IDs. JSON uses null for unavailable results, and CSV leaves missing metrics blank.
+
+The workbench compatibility key identifies the task, dataset, evaluation cohorts, preprocessing, shift grid and resampling protocol. It allows compatible configuration ablations on the same cohort. A changed evaluation protocol requires an independent view.
+
+The native MIMIC launcher persists the resolved run contract before executing stages. Resume requires the same configuration, code, dependency versions and input/index hashes. A completed stage is reused only when its input and output hashes still match.

@@ -1,4 +1,10 @@
-# Dataflow Map (2026-2027 Spine)
+# Dataflow map
+
+## Portable paired benchmark
+
+`phystta run public-mainline -- --profile cpu|pneumoniamnist` validates the inputs and cohorts, fits and selects the source head on development data, then fits representation edits and probes before held-out evaluation. It exports aligned predictions and features, paired statistics, an offline workbench and vector figures. See the [benchmark protocol](bounded_benchmark.md).
+
+The [MIMIC acquisition-context workflow](canonical_public_mimic_experiment_contract.md) uses credentialed data, patient splits and real-pair calibration. Observed acquisition differences, same-patient technical pairs, synthetic perturbations and external dataset shifts have distinct assumptions and evidence.
 
 ## Core inference path
 1. Dataset index and splits: `phystta/data/engine.py`
