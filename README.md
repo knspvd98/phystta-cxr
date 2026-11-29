@@ -1,4 +1,13 @@
-# PhysTTA
+<img src="docs/assets/header.svg" width="100%" alt="PhysTTA-CXR — reliability under technical image shifts.">
+
+<p>
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10 or newer">
+  <img src="https://img.shields.io/badge/PyTorch-a34e39?style=flat-square&amp;logo=pytorch&amp;logoColor=white" alt="PyTorch">
+  <a href="https://doi.org/10.52167/1609-1817-2026-144-3-300-312"><img src="https://img.shields.io/badge/Paper-DOI-75658f?style=flat-square&amp;logo=doi&amp;logoColor=white" alt="Published study DOI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-687a87?style=flat-square" alt="MIT License"></a>
+</p>
+
+<p><a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
 
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 
@@ -6,10 +15,12 @@ This repository extends the published [chest radiography reliability study](http
 
 ## What it evaluates
 
-- Sensitivity to simulated technical shifts and the quality of matched image pairs.
-- Linear, kernel, steering, and task-preserving methods for removing acquisition information from model representations.
-- Discrimination, calibration, and underdiagnosis across groups, along with uncertainty and selective prediction.
-- Shift-aware decision policies and frozen external evaluation.
+| Question | Evaluation |
+| :--- | :--- |
+| How does the image change? | Simulated technical shifts and quality checks on matched image pairs. |
+| What does the representation retain? | Linear, kernel, steering and task-preserving interventions on acquisition information. |
+| How reliable are predictions? | Discrimination, calibration, underdiagnosis across groups, uncertainty and selective prediction. |
+| How does the decision policy transfer? | Shift-aware policies and frozen external evaluation. |
 
 [![Study diagram showing the technical shift, model evaluation, and decision-policy paths](docs/assets/architecture.png)](docs/assets/architecture.png)
 
