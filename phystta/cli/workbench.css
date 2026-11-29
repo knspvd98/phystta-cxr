@@ -54,11 +54,14 @@ a:hover { color: var(--secondary) }
 .inline-error { color: var(--error) }
 .picker { position: relative; display: inline-flex; min-width: 0 }
 .picker::after { content: ""; position: absolute; right: 7px; top: 50%; transform: translateY(-68%) rotate(45deg); width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; opacity: .8; pointer-events: none }
-.picker select { appearance: none; border-radius: 2px; width: 100%; min-width: 48px; text-overflow: ellipsis; padding-right: 19px }
+.picker select { appearance: none; width: 100%; min-width: 48px; text-overflow: ellipsis; padding-right: 19px }
+.picker select:focus-visible { outline: none }
+.picker:has(> select:focus-visible)::before { content: ""; position: absolute; inset: auto 17px 2px 8px; border-bottom: 1px solid currentColor; pointer-events: none }
 .control { display: inline-flex; align-items: center; gap: 5px; min-width: 0 }
 .control label, .stations legend { color: var(--secondary); font-size: 11px; white-space: nowrap }
 .control select { max-width: 220px }
-.control select[data-control="caseIndex"] { font-family: var(--mono) }
+.control select[data-control="caseIndex"] { width: auto; field-sizing: content; padding-right: 15px; font-family: var(--mono) }
+.picker:has(> select[data-control="caseIndex"])::after { right: 5px }
 .sub-toolbar { min-height: 36px; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 19px; padding: 3px 12px; background: var(--pane); border-bottom: 1px solid var(--divider) }
 .stations { display: flex; align-items: center; padding: 0; margin: 0; border: 0; min-width: 0 }
 .stations legend { float: left; padding: 0; margin: 0 7px 0 0 }
@@ -86,8 +89,8 @@ a:hover { color: var(--secondary) }
 .data-table tr[data-method-row]:not(.selected):hover { background: var(--hover) }
 .data-table tr.selected { background: var(--selected) }
 .data-table tr.selected .method-select, .data-table tr.selected .metric-main { font-weight: 500 }
-.method-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; border: 1px solid var(--series-color); background: var(--series-color) }
-.hollow-dots .method-select[aria-pressed="false"] .method-dot { background: transparent }
+.method-dot { width: 6px; height: 6px; flex: 0 0 6px; fill: none; stroke: var(--series-color); stroke-width: 1.5 }
+.method-select[aria-pressed="true"] .method-dot { fill: var(--series-color) }
 .dense th, .dense td { padding-block: 3px }
 .metric-main { font-size: 12px; line-height: 15px }
 .interval { display: block; color: var(--secondary); font-size: 11px; line-height: 14px; white-space: nowrap }
@@ -140,14 +143,16 @@ a:hover { color: var(--secondary) }
 .reading-column { min-width: 0; align-self: stretch; display: flex; flex-direction: column }
 .reading-column .data-table { max-width: 700px }
 .transform { order: 1; padding: 8px 12px }
-.transform h2 { font-size: 13px; margin-bottom: 2px }
+.reading-column .transform h2 { font-size: 13px; margin-bottom: 2px }
 .transform-fields { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 5px }
 .transform-fields > div { display: flex; align-items: baseline; gap: 5px }
 .transform-fields dt { color: var(--secondary); font-size: 11px }
 .transform-fields dd { font: 400 12px/16px var(--mono) }
 .shift-analysis { border-top: 1px solid var(--divider); flex: 1 }
 .aggregate-note { padding: 8px 12px; border-bottom: 1px solid var(--divider); color: var(--secondary) }
-.aggregate-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px }
+.aggregate-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+.aggregate-layout .transform { padding: 0 }
+.aggregate-layout .transform-details { padding: 8px 12px }
 .representations-composition { flex: 1; display: grid; grid-template-columns: minmax(0,46fr) minmax(0,54fr); align-items: stretch }
 .method-pane { border-right: 1px solid var(--divider); min-width: 0 }
 .probe-composition { min-width: 0; align-self: start }
@@ -160,10 +165,12 @@ a:hover { color: var(--secondary) }
 .reliability-calibration { min-width: 0; border-right: 1px solid var(--divider) }
 .reliability-diagnostics { min-width: 0 }
 .reliability-diagnostics figure + figure { border-top: 1px solid var(--divider) }
-.performance-pane .data-table { max-width: 1040px }
-.performance-pane .data-table th:nth-child(2), .performance-pane .data-table th:nth-child(3) { width: 22% }
+.performance-pane .data-table th:is(:nth-child(2), :nth-child(3)) { width: 22% }
+.performance-pane .data-table .num:is(:nth-child(2), :nth-child(3)) { text-align: left }
 .performance-pane .data-table th:nth-child(4) { width: 15% }
 .performance-pane .data-table tbody td .interval { display: inline; margin-left: 7px }
+.performance-pane .data-table tr[data-method-row]:not(.selected):hover { background: transparent }
+.performance-pane .data-table tr[data-method-row]:not(.selected):hover .method-select { text-decoration: underline }
 .disclosure { border-top: 1px solid var(--divider); padding: 0 12px }
 .disclosure > summary { min-height: 27px; padding-block: 5px; font-weight: 500; cursor: pointer }
 .disclosure[open] > summary { margin-bottom: 4px }
@@ -176,8 +183,9 @@ a:hover { color: var(--secondary) }
 .catalogue { border-right: 1px solid var(--divider); background: var(--pane) }
 .run-list { padding: 0; margin: 0; list-style: none }
 .run-list li { border-bottom: 1px solid var(--divider) }
-.run-entry { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; text-align: left; width: 100%; padding: 7px 12px }
-.run-entry[aria-current="true"] { background: var(--selected) }
+.run-entry { position: relative; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; text-align: left; width: 100%; padding: 7px 12px 7px 25px }
+button.run-entry[aria-current="true"] { background: var(--canvas) }
+.run-entry[aria-current="true"]::before { content: ""; position: absolute; top: 13px; left: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink) }
 .run-entry span { color: var(--secondary); font-weight: 400; font-size: 11px }
 .run-entry span:first-child { color: var(--ink); font-weight: 500; font-size: 13px }
 .record { min-width: 0 }
@@ -200,7 +208,9 @@ a:hover { color: var(--secondary) }
 .structured-values td { overflow-wrap: anywhere }
 .structured-values th[scope="row"] { padding-inline-start: calc(10px + var(--depth,0)*12px) }
 .artifact-pane { border-top: 1px solid var(--divider) }
-.artifact-links { display: flex; flex-wrap: wrap; gap: 5px 14px; list-style: none; margin: 0; padding: 8px 12px; font: 400 11px/16px var(--mono); overflow-wrap: anywhere }
+.artifact-links { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; margin: 0; padding: 8px 12px; font: 400 11px/16px var(--mono); overflow-wrap: anywhere }
+.artifact-links a { display: block; border: 1px solid var(--rule); padding: 2px 6px; color: var(--secondary); text-decoration: none }
+.artifact-links a:is(:hover, :focus-visible) { color: var(--ink); text-decoration: underline }
 .inline-status { color: var(--secondary); padding: 7px 12px }
 #copy-dialog { width: min(540px,calc(100% - 24px)); padding: 13px; color: var(--ink); background: var(--canvas); border: 1px solid var(--secondary) }
 #copy-dialog form { display: grid; grid-template-columns: 1fr max-content; gap: 8px }

@@ -87,7 +87,7 @@ function table(headers, rows, {label, dense=false, className=""}={}) {
 function dataRow(label, values, {method=null, selectable=false, active=false, numeric=true, depth=0}={}) {
   const rowName = selectable
     ? `<button type="button" class="method-select" data-pick-method="${esc(method)}" data-focus="method-row-${esc(method)}"
-       aria-pressed="${active}"><span class="method-dot" style="--series-color:${(methodMarks[method] ?? methodMarks.source).color}" aria-hidden="true"></span><span>${esc(label)}</span></button>`
+       aria-pressed="${active}"><svg class="method-dot" viewBox="0 0 6 6" style="--series-color:${(methodMarks[method] ?? methodMarks.source).color}" aria-hidden="true"><circle cx="3" cy="3" r="2.25"/></svg><span>${esc(label)}</span></button>`
     : esc(label);
   return `<tr${selectable ? ` data-method-row="${esc(method)}"` : ""}${active ? ' class="selected"' : ""}>
     <th scope="row"${depth ? ` style="--depth:${depth}"` : ""}>${rowName}</th>${values.map(value=>`<td${numeric ? ' class="num"' : ""}>${value}</td>`).join("")}</tr>`;
@@ -187,11 +187,11 @@ function renderShifts(run) {
   });
   const comparisonTitle = paired ? "Positive-class scores" : "Cohort discrimination";
   const cols = [["Method",false],[paired ? "Clean" : "Clean AUROC",true],[paired ? "Shifted" : "Shifted AUROC",true],["Δ",true]];
-  const transform = `<section class="transform"><h2>Applied transform</h2>
-      <p class="caption">${esc(state.level===0 ? "Matched clean input." : family.description)}</p>
-      <dl class="transform-fields">${params.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></section>`;
+  const transform = `<section class="transform">${paired ? "<h2>Applied transform</h2>" : paneHeader("Applied transform")}
+      <div class="transform-details"><p class="caption">${esc(state.level===0 ? "Matched clean input." : family.description)}</p>
+      <dl class="transform-fields">${params.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div></section>`;
   const scoresPanel = `<section>${paneHeader(comparisonTitle,'<span class="caption">Δ = Shifted − Clean</span>')}
-      ${table(cols,scores,{label:comparisonTitle,dense:true,className:"hollow-dots"})}</section>`;
+      ${table(cols,scores,{label:comparisonTitle,dense:true})}</section>`;
   const inspection = paired
     ? `<div class="shift-plate-layout"><section class="shift-stage" aria-label="Paired image inspection">${stage}</section>
         <aside class="reading-column">${transform}${scoresPanel}</aside></div>`
