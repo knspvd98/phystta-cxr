@@ -163,10 +163,11 @@ def fit_edits(clean, shifted, weight, seed, strength):
     direction, _ = fitter.fit_svd(clean, shifted, k=1)
     mean = torch.as_tensor(clean.mean(axis=0), dtype=torch.float64)
     raw = LinearSubspaceEraser(torch.as_tensor(direction, dtype=torch.float64))
-    soft = TaskPreservingEraser(raw, torch.as_tensor(weight.T), mode="head_subspace_soft",
+    task_basis = torch.as_tensor(weight.T, dtype=mean.dtype)
+    soft = TaskPreservingEraser(raw, task_basis, mode="head_subspace_soft",
                                 preserve_strength=strength)
     random_raw = LinearSubspaceEraser(torch.from_numpy(np.random.default_rng(seed).normal(size=direction.shape)))
-    random = TaskPreservingEraser(random_raw, torch.as_tensor(weight.T), mode="head_subspace_soft",
+    random = TaskPreservingEraser(random_raw, task_basis, mode="head_subspace_soft",
                                   preserve_strength=strength)
     projection, meta = fitter.fit_leace(clean, shifted, np.full(len(shifted), FIT_LEVEL))
     leace = MatrixProjectionEraser(torch.as_tensor(projection, dtype=mean.dtype), meta=meta)
