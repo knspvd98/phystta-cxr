@@ -161,16 +161,18 @@ def fit_source(train, val, encoder, seed):
 def fit_edits(clean, shifted, weight, seed, strength):
     fitter = BiasSubspaceFitter(seed)
     direction, _ = fitter.fit_svd(clean, shifted, k=1)
-    mean = torch.as_tensor(clean.mean(axis=0), dtype=torch.float64)
-    raw = LinearSubspaceEraser(torch.as_tensor(direction, dtype=torch.float64))
-    task_basis = torch.as_tensor(weight.T, dtype=mean.dtype)
+    feature_dtype = torch.as_tensor(clean).dtype
+    mean = torch.as_tensor(clean.mean(axis=0), dtype=feature_dtype)
+    raw = LinearSubspaceEraser(torch.as_tensor(direction, dtype=feature_dtype))
+    task_basis = torch.as_tensor(weight.T, dtype=feature_dtype)
     soft = TaskPreservingEraser(raw, task_basis, mode="head_subspace_soft",
                                 preserve_strength=strength)
-    random_raw = LinearSubspaceEraser(torch.from_numpy(np.random.default_rng(seed).normal(size=direction.shape)))
+    random_basis = torch.as_tensor(np.random.default_rng(seed).normal(size=direction.shape), dtype=feature_dtype)
+    random_raw = LinearSubspaceEraser(random_basis)
     random = TaskPreservingEraser(random_raw, task_basis, mode="head_subspace_soft",
                                   preserve_strength=strength)
     projection, meta = fitter.fit_leace(clean, shifted, np.full(len(shifted), FIT_LEVEL))
-    leace = MatrixProjectionEraser(torch.as_tensor(projection, dtype=mean.dtype), meta=meta)
+    leace = MatrixProjectionEraser(torch.as_tensor(projection, dtype=feature_dtype), meta=meta)
     edits = {"source": lambda x: x, "projection": lambda x: soft(x - mean) + mean,
              "unprotected": lambda x: raw(x - mean) + mean,
              "random": lambda x: random(x - mean) + mean, "leace": leace}
