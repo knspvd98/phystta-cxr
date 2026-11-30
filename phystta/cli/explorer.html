@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:">
+  <title>PhysTTA-CXR · Research workbench</title>
+  <style id="workbench-fonts">__WORKBENCH_FONTS__</style>
+  <style>__WORKBENCH_STYLE__</style>
+  <!--
+__FONT_LICENSES__
+  -->
+</head>
+<body>
+  <a class="skip-link" href="#workspace-heading">Skip to analysis</a>
+  <header class="command-bar">
+    <span class="wordmark">PhysTTA-CXR<span class="tier-dot" aria-hidden="true"></span></span>
+    <nav aria-label="Research workspaces">
+      <a href="#technical-shifts">Technical shifts</a>
+      <a href="#representations">Representations</a>
+      <a href="#reliability">Reliability</a>
+      <a href="#experiments">Experiments</a>
+    </nav>
+    <div id="import-feedback" class="command-feedback" aria-label="Import feedback" hidden></div>
+    <div class="command-controls">
+      <label class="sr-only" for="active-run">Active experiment</label>
+      <span class="picker"><select id="active-run" data-focus="active-run"></select></span>
+      <button type="button" data-import data-focus="import">Import JSON</button>
+      <input type="file" id="import-files" accept=".json,application/json" multiple hidden>
+    </div>
+  </header>
+
+  <main id="workspace"></main>
+  <footer class="status-bar">
+    <span id="run-status"></span>
+    <span>Research use only. Unsuitable for clinical diagnosis.</span>
+    <a href="https://doi.org/10.52167/1609-1817-2026-144-3-300-312">Original publication</a>
+  </footer>
+  <dialog id="copy-dialog">
+    <form method="dialog">
+      <label for="copy-value">Copy full value</label>
+      <input id="copy-value" class="mono" readonly>
+      <button>Done</button>
+    </form>
+  </dialog>
+  <div id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script id="experiment-data" type="application/json">__EXPERIMENT__</script>
+  <script>__WORKBENCH_CHARTS__</script>
+  <script>__WORKBENCH_UI__</script>
+</body>
+</html>

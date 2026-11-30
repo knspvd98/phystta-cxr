@@ -30,6 +30,8 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
+  "concept-erasure==0.2.4",
+  "filelock>=3,<4",
   "matplotlib>=3.8,<4",
   "numpy>=1.26,<3",
   "pandas>=2.1,<3",
@@ -70,3 +72,6 @@ include = ["phystta*"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 addopts = "-ra"
+
+[tool.setuptools.package-data]
+"phystta.cli" = ["explorer.html", "workbench.css", "workbench_*.js", "workbench_fonts/*.woff2", "workbench_fonts/*.txt"]

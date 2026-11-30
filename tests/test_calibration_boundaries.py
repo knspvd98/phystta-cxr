@@ -67,3 +67,47 @@ def test_missing_comparison_is_omitted_from_calibration_figure():
         assert np.isnan(baseline[1].get_height())
     finally:
         plt.close(fig)
+
+
+def test_patient_split_rejects_missing_identifiers_and_negative_fractions():
+    import pandas as pd
+    from phystta.data.split import patient_level_split
+    df = pd.DataFrame({"patient_id":["p1","p2"]})
+    for fractions in ((-0.1,0.5,0.6), (float("nan"),0.5,0.5)):
+        with pytest.raises(ValueError):
+            patient_level_split(df,[],42,*fractions)
+    df.loc[0,"patient_id"] = None
+    with pytest.raises(ValueError):
+        patient_level_split(df,[],42,0.5,0.25,0.25)
+
+
+def test_steering_adaptors_under_inference_mode():
+    import torch
+    from phystta.intervention.eraser import SteeringEraser
+    from phystta.intervention.online import EntropySteeringAdaptor, FastSteeringAdaptor
+
+    head = torch.nn.Linear(2, 2, bias=False)
+    with torch.no_grad():
+        head.weight.copy_(torch.tensor([[1., 2.], [2., -1.]]))
+    eraser = SteeringEraser(torch.eye(2), torch.nn.Identity())
+    fast = FastSteeringAdaptor(eraser, torch.tensor([1., 0.]), head.weight, guard_eps=0.01)
+    entropy = EntropySteeringAdaptor(eraser, head, steps=3)
+    with torch.inference_mode():
+        samples = torch.tensor([[4., -3.], [0., 0.]])
+        output = fast(samples)
+        assert (head(output) - head(samples)).abs().max() <= 0.010001
+        edited = entropy(samples)
+        torch.testing.assert_close(edited, entropy(samples))
+        assert torch.isfinite(edited).all()
+    assert all(parameter.grad is None for parameter in entropy.parameters())
+
+
+def test_unobserved_erasure_outcomes_preserve_row_alignment():
+    import numpy as np
+    from scripts.run_erasure_eval import _sample_multilabel_error
+
+    values = _sample_multilabel_error(
+        np.array([[.8, .5], [.3, .4], [.9, np.nan]]),
+        np.array([[1, -1], [-1, np.nan], [0, 1]]),
+    )
+    np.testing.assert_allclose(values, [0, np.nan, 1], equal_nan=True)

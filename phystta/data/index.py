@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from .schema import LabelSchema
+from .split import patient_keys
 from .drr_engine import DRRConfig, DRRIndexBuilder, kramers_spectrum
 from .capabilities import enrich_index_frame
 from ..config import DataConfig, DatasetSourceConfig
@@ -27,7 +28,7 @@ class DatasetIndexBuilder:
         index = pd.concat(frames, ignore_index=True)
         index = self.harmonize_frame(index)
         index["source"] = index["source"].astype(str)
-        index["patient_id"] = index["patient_id"].astype(str)
+        index["patient_id"] = patient_keys(index["patient_id"])
         if "study_id" in index.columns:
             index["study_id"] = index["study_id"].astype(str)
         return index
@@ -50,16 +51,20 @@ class DatasetIndexBuilder:
             return df
         if src.metadata_csv is None:
             raise FileNotFoundError(f"{src.name}: metadata CSV not resolved. Provide metadata_csv or a known dataset root.")
-        meta = pd.read_csv(src.metadata_csv)
+        id_cols = {src.path_col, src.patient_id_col, src.study_id_col, src.dicom_id_col,
+                   *(src.extra_metadata_join_cols or [])}
+        meta = pd.read_csv(src.metadata_csv, dtype={col: "string" for col in id_cols if col})
         if src.extra_metadata_csv is not None:
-            extra = pd.read_csv(src.extra_metadata_csv)
             join_cols = src.extra_metadata_join_cols or []
+            extra = pd.read_csv(src.extra_metadata_csv, dtype={col: "string" for col in join_cols})
             if not join_cols:
                 raise ValueError(f"{src.name}: extra_metadata_join_cols must be provided when extra_metadata_csv is set.")
             for col in join_cols:
                 if col not in meta.columns or col not in extra.columns:
                     raise KeyError(f"{src.name}: join column {col} missing in metadata or extra metadata.")
-            meta = meta.merge(extra, on=join_cols, how="left", suffixes=("", "_extra"))
+            # Missing metadata keys never identify the same examination.
+            extra = extra.dropna(subset=join_cols).drop_duplicates()
+            meta = meta.merge(extra, on=join_cols, how="left", suffixes=("", "_extra"), validate="many_to_one")
         if src.path_col not in meta.columns:
             raise KeyError(f"{src.name}: missing path column {src.path_col}")
         if src.patient_id_col not in meta.columns and not src.patient_id_from_path_regex:
@@ -77,9 +82,11 @@ class DatasetIndexBuilder:
                 index=meta.index,
             )
 
-        image_paths = meta[src.path_col].astype(str).apply(lambda p: self._resolve_path(src, p))
+        if meta[src.path_col].isna().any() or meta[src.path_col].str.strip().eq("").any():
+            raise ValueError(f"{src.name}: missing image path")
+        image_paths = meta[src.path_col].str.strip().apply(lambda p: self._resolve_path(src, p))
         if src.patient_id_col in meta.columns:
-            patient_ids = meta[src.patient_id_col].astype(str)
+            patient_ids = patient_keys(meta[src.patient_id_col])
         else:
             patient_ids = image_paths.apply(lambda p: self._extract_from_path(p, src.patient_id_from_path_regex))
         df = pd.DataFrame({

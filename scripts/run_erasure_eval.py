@@ -82,7 +82,7 @@ def parse_floats(val: str) -> List[float]:
 
 
 def eval_metrics(probs: np.ndarray, labels: np.ndarray, coverage: float = 0.8, label_cols=None, clinical_classes=None) -> Dict[str, float]:
-    valid = labels >= 0
+    valid = np.isin(labels, (0, 1)) & np.isfinite(probs)
     probs_flat = probs[valid].reshape(-1)
     labels_flat = labels[valid].reshape(-1)
     preds = (probs_flat >= 0.5).astype(float)
@@ -230,7 +230,7 @@ def expected_harm(probs: np.ndarray, labels: np.ndarray, thresholds: np.ndarray,
     for i in range(probs.shape[1]):
         y = labels[:, i]
         p = probs[:, i]
-        valid = y >= 0
+        valid = np.isin(y, (0, 1)) & np.isfinite(p)
         if valid.sum() == 0:
             continue
         th = float(thresholds[i]) if thresholds is not None else 0.5
@@ -244,15 +244,8 @@ def expected_harm(probs: np.ndarray, labels: np.ndarray, thresholds: np.ndarray,
 
 
 def _sample_multilabel_error(probs: np.ndarray, labels: np.ndarray, threshold: float = 0.5) -> np.ndarray:
-    p = np.asarray(probs, dtype=float)
-    y = np.asarray(labels, dtype=float)
-    if p.shape != y.shape:
-        raise ValueError("probs and labels shape mismatch")
-    pred = (p >= threshold).astype(int)
-    valid = y >= 0
-    err = ((pred != y.astype(int)) & valid).astype(float)
-    denom = np.maximum(valid.sum(axis=1), 1)
-    return err.sum(axis=1) / denom
+    errors, _ = risk_coverage_inputs_multilabel(probs, labels, threshold=threshold)
+    return errors
 
 
 def compute_shift_scores(z_batch: torch.Tensor, ref_feats: np.ndarray, method: str = "mmd") -> torch.Tensor:
@@ -1035,7 +1028,7 @@ def main() -> None:
                     ("no_eraser", probs_b, labels_b),
                     ("eraser", probs_e, labels_e),
                 ]:
-                    valid = labels_cur >= 0
+                    valid = np.isin(labels_cur, (0, 1)) & np.isfinite(probs_cur)
                     probs_flat = probs_cur[valid].reshape(-1)
                     labels_flat = labels_cur[valid].reshape(-1)
                     if len(probs_flat) == 0:

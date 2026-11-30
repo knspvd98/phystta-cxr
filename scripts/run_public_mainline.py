@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from filelock import FileLock, Timeout
+
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -34,6 +36,7 @@ from phystta.shifts.realism import (
     scenario_grid_from_calibrator,
 )
 from phystta.utils import load_torch_artifact, preprocess_signature
+from phystta.utils.io import atomic_write, repo_fingerprint
 
 
 STAGE_ORDER = [
@@ -52,7 +55,11 @@ def _now_iso() -> str:
 
 
 def _sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _sha256_if_exists(path: Path) -> str | None:
@@ -71,7 +78,7 @@ def _aggregate_hash_map(items: dict[str, str | None]) -> str:
 
 def _write_json(path: Path, payload: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    atomic_write(path, json.dumps(payload, indent=2))
 
 
 def _read_json(path: Path) -> Dict[str, Any] | None:
@@ -183,6 +190,8 @@ def _write_stage_state(out_root: Path, stage: str, payload: Dict[str, Any]) -> N
 def _output_hashes(paths: List[str]) -> Dict[str, str | None]:
     out: Dict[str, str | None] = {}
     for raw in paths:
+        if raw is None:
+            continue
         p = Path(raw).expanduser()
         out[str(p)] = _sha256_if_exists(p)
     return out
@@ -841,12 +850,29 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    selected_stages = _stage_range(args.start_from, args.stop_after)
     src_cfg_path = Path(args.config).expanduser()
     cfg = load_config(str(src_cfg_path))
-
     out_root = Path(args.out_dir).expanduser() if args.out_dir else Path(cfg.output.root).expanduser()
     out_root.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(str(out_root / ".launcher.lock"), timeout=0)
+    try:
+        with lock:
+            _run(args, src_cfg_path, out_root)
+    except Timeout as exc:
+        raise RuntimeError(f"Another public-mainline invocation is using {out_root}.") from exc
+
+
+def _run(args, src_cfg_path: Path, out_root: Path) -> None:
+    selected_stages = _stage_range(args.start_from, args.stop_after)
+    cfg = load_config(str(src_cfg_path))
+    contract_path = out_root / "public_mainline_run_contract.json"
+    prior_contract = _read_json(contract_path)
+    if contract_path.exists() and prior_contract is None:
+        raise RuntimeError(f"Invalid saved run contract: {contract_path}. Use a new output directory.")
+    if prior_contract is not None and (args.dry_run or not args.resume):
+        raise RuntimeError(f"{out_root} belongs to an existing run. Use --resume or choose a new output directory.")
+    if not args.dry_run and prior_contract is None and _stage_state_dir(out_root).exists():
+        raise RuntimeError("This older run has no verified resume contract. Choose a new output directory.")
 
     default_probes_path = out_root / "probes" / "probes.pt"
     default_eraser_dir = out_root / "eraser_bank"
@@ -876,8 +902,6 @@ def main() -> None:
 
     cfg_effective = load_config(str(src_cfg_path))
     _apply_path_overrides(cfg_effective, args, out_root, realism_path)
-    save_config(str(effective_cfg_path), cfg_effective)
-
     preflight_errors: List[str] = []
     preflight_notes: List[str] = []
     path_overrides = {
@@ -930,7 +954,13 @@ def main() -> None:
             f"Capability-aware pair-mode preflight passed for pair_mode='{cfg_effective.intervention.pair_mode}'."
         )
 
+    eval_split = cfg_effective.data.eval_split
+    development = {cfg_effective.data.head_split, cfg_effective.data.eraser_split,
+                   cfg_effective.data.calib_split, cfg_effective.data.head_val_split}
+    if eval_split in development:
+        preflight_errors.append(f"Evaluation split '{eval_split}' is also assigned to a development stage.")
     split_counts: Dict[str, int] = {}
+    index_hashes = {}
     source_capabilities: Dict[str, Dict[str, Any]] = {}
     index_materialization = {"status": "skipped"}
     if not missing_source_paths:
@@ -938,6 +968,8 @@ def main() -> None:
             data_engine = DataEngine(cfg_effective.data).attach_runtime_contract(cfg_effective)
             data_engine.build_index()
             data_engine.create_splits()
+            index_hashes = _output_hashes([*map(str, data_engine.index_paths.values()),
+                                          str(cfg_effective.data.index_dir / "split_manifest.json")])
             split_counts = {
                 str(split): int(len(data_engine.get_split_df(split)))
                 for split in [
@@ -1243,11 +1275,22 @@ def main() -> None:
         state = _load_stage_state(out_root, stage)
         if row["mode"] == "reuse":
             stage_actions[stage] = "reuse"
-        elif args.resume and state and state.get("status") == "success" and not _verify_stage_outputs(row["expected_outputs"]):
-            stage_actions[stage] = "resume_skip"
-            preflight_notes.append(f"resume: stage '{stage}' has a valid success marker and will be skipped.")
+        elif args.resume and state and state.get("status") == "success":
+            outputs = row["expected_outputs"]
+            inputs = row["required_inputs"]
+            if (not _verify_stage_outputs(outputs) and state.get("output_hashes") == _output_hashes(outputs)
+                    and state.get("input_hashes") == _output_hashes(inputs)):
+                stage_actions[stage] = "resume_skip"
+                preflight_notes.append(f"resume: stage '{stage}' has verified input and output hashes.")
+            else:
+                stage_actions[stage] = "invalid_resume"
+                preflight_errors.append(
+                    f"Cannot resume '{stage}': recorded inputs or outputs changed. Use a new output directory."
+                )
         else:
             stage_actions[stage] = "run"
+            if not args.dry_run and not args.resume and any(Path(path).exists() for path in row["expected_outputs"]):
+                preflight_errors.append(f"Stage '{stage}' would overwrite results. Use a new output directory.")
 
     probe_validation = None
     need_probe_validation = (
@@ -1336,8 +1379,6 @@ def main() -> None:
         "logs_dir": str(logs_dir),
         "stage_state_dir": str(stage_state_dir),
     }
-    _write_json(preflight_path, preflight_payload)
-
     key_code_files = [
         "phystta/config/schema.py",
         "phystta/config/loader.py",
@@ -1354,6 +1395,28 @@ def main() -> None:
         "scripts/build_public_mainline_summary.py",
     ]
     per_file_hashes = {rel: _sha256_if_exists(Path(rel)) for rel in key_code_files}
+    static_inputs = [row["path"] for row in source_path_status if row["field"].endswith("metadata_csv")]
+    static_inputs.extend([head_status["head_path"], head_status["head_meta_path"], args.existing_probes,
+                          args.existing_eraser, args.existing_realism])
+    code_meta = repo_fingerprint(_repo_root())
+    contract = {
+        "config_sha256": hashlib.sha256(
+            json.dumps(cfg_effective.as_dict(), sort_keys=True, default=str).encode()
+        ).hexdigest(),
+        "code_sha256": code_meta["code_sha256"],
+        "versions": code_meta["versions"],
+        "inputs": _output_hashes(static_inputs),
+        "indexes": index_hashes,
+        "encoder_profile": args.encoder_profile,
+        "stage_modes": {row["stage"]: row["mode"] for row in stage_rows},
+    }
+    if prior_contract is not None and prior_contract != contract:
+        raise RuntimeError("Resume contract changed (configuration, code, input artifacts or cohort). "
+                           "Choose a new output directory.")
+    if prior_contract is not None and "invalid_resume" in stage_actions.values():
+        raise RuntimeError(" ".join(preflight_errors))
+    save_config(str(effective_cfg_path), cfg_effective)
+    _write_json(preflight_path, preflight_payload)
     planned_rows: List[Dict[str, Any]] = []
     commands: List[List[str]] = []
     for row in stage_rows:
@@ -1413,6 +1476,7 @@ def main() -> None:
         },
         "logs_dir": str(logs_dir),
         "stage_state_dir": str(stage_state_dir),
+        "run_contract": contract,
         "code_sha256_files": per_file_hashes,
         "code_sha256": _aggregate_hash_map(per_file_hashes),
     }
@@ -1438,6 +1502,7 @@ def main() -> None:
             f"See {preflight_path} for details. First errors: {' | '.join(preflight_errors[:5])}"
         )
 
+    _write_json(contract_path, contract)
     stage_results: List[Dict[str, Any]] = []
     intervention_gate_done = False
     for row in planned_rows:
@@ -1564,6 +1629,7 @@ def main() -> None:
                 "mode": "reuse",
                 "timestamp_utc": _now_iso(),
                 "expected_outputs": expected_outputs,
+                "input_hashes": _output_hashes(required_inputs),
                 "output_hashes": _output_hashes(expected_outputs),
                 "validation": validator_payload,
                 "log_path": str(log_path),
@@ -1675,6 +1741,7 @@ def main() -> None:
             "command": row["command"],
             "required_inputs": required_inputs,
             "expected_outputs": expected_outputs,
+            "input_hashes": _output_hashes(required_inputs),
             "output_hashes": _output_hashes(expected_outputs),
             "validation": validator_payload,
             "log_path": str(log_path),

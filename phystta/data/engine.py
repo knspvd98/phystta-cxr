@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
+import hashlib
+
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader
@@ -16,7 +18,7 @@ from .capabilities import (
     validate_required_columns,
 )
 from .templates import resolve_dataset_source, expected_files_message
-from .split import patient_level_split, patient_level_split_custom
+from .split import patient_keys, patient_level_split, patient_level_split_custom
 from .datasets import XRayDataset
 from .transforms import build_preprocess_transform
 from ..config import DataConfig, KaggleConfig, DatasetSourceConfig, DatasetCapabilitySnapshot
@@ -154,7 +156,7 @@ class DataEngine:
                     raise RuntimeError(
                         f"Prebuilt index hash mismatch for {idx_path}: expected {self.cfg.prebuilt_index_sha256}, got {digest}."
                     )
-            index = pd.read_csv(idx_path)
+            index = pd.read_csv(idx_path, dtype=self._index_identity_columns())
             required_cols = {"image_path", "source", "patient_id"}
             missing = required_cols - set(index.columns)
             if missing:
@@ -167,10 +169,13 @@ class DataEngine:
                 if col not in index.columns:
                     raise RuntimeError(f"Label column missing in prebuilt index: {col}")
                 index[col] = index[col].fillna(-1.0)
+            index["patient_id"] = patient_keys(index["patient_id"])
+            index["source"] = patient_keys(index["source"])
             if "global_patient_id" not in index.columns and {"source", "patient_id"}.issubset(index.columns):
                 index["global_patient_id"] = index["source"].astype(str) + ":" + index["patient_id"].astype(str)
             if "global_image_id" not in index.columns:
                 index["global_image_id"] = self._build_global_image_ids(index)
+            index = self._validate_index_rows(index, split_group_col)
             filter_group_col = split_group_col if split_group_col in index.columns else "patient_id"
             if self.cfg.min_patient_images > 1:
                 counts = index[filter_group_col].astype(str).value_counts()
@@ -204,7 +209,7 @@ class DataEngine:
             dataset_id = src.domain_label or src.name
             index_path = self.cfg.index_dir / f"{dataset_id}_index.csv"
             if index_path.exists() and not force:
-                df_src = pd.read_csv(index_path)
+                df_src = pd.read_csv(index_path, dtype=self._index_identity_columns())
                 df_src = DatasetIndexBuilder.harmonize_frame(df_src)
             else:
                 src_resolved = self._resolve_source(src)
@@ -226,10 +231,13 @@ class DataEngine:
             if col in index.columns:
                 index[col] = index[col].fillna(-1.0)
         # global patient id to avoid cross-source collisions
+        index["patient_id"] = patient_keys(index["patient_id"])
+        index["source"] = patient_keys(index["source"])
         if "source" in index.columns and "patient_id" in index.columns:
             index["global_patient_id"] = index["source"].astype(str) + ":" + index["patient_id"].astype(str)
         if "global_image_id" not in index.columns:
             index["global_image_id"] = self._build_global_image_ids(index)
+        index = self._validate_index_rows(index, split_group_col)
         filter_group_col = split_group_col if split_group_col in index.columns else "patient_id"
         if self.cfg.min_patient_images > 1:
             counts = index[filter_group_col].astype(str).value_counts()
@@ -323,6 +331,34 @@ class DataEngine:
             statuses.append(status)
         return statuses
 
+    def _index_identity_columns(self) -> dict[str, str]:
+        return dict.fromkeys(
+            {"source", "patient_id", "study_id", "global_patient_id", "global_image_id",
+             "dicom_id", "image_path", self.cfg.split_group_key or "patient_id"},
+            "string",
+        )
+
+    @staticmethod
+    def _validate_index_rows(index: pd.DataFrame, group_key: str) -> pd.DataFrame:
+        if index.empty:
+            raise ValueError("No images remain in the dataset index")
+        index = index.copy()
+        for column in {"source", "patient_id", group_key}.intersection(index.columns):
+            index[column] = patient_keys(index[column])
+        if {"global_patient_id", "source", "patient_id"}.issubset(index.columns) and group_key == "global_patient_id":
+            identities = index.groupby(["source", "patient_id"])["global_patient_id"].nunique()
+            if identities.gt(1).any():
+                raise ValueError("A source patient maps to multiple global patient identifiers")
+        index = index.drop_duplicates(ignore_index=True)
+        if "image_path" in index.columns:
+            paths = index["image_path"].astype("string").str.strip()
+            if paths.isna().any() or paths.eq("").any():
+                raise ValueError("Missing image path in dataset index")
+            canonical = paths.map(lambda path: str(Path(path).expanduser().resolve()))
+            if canonical.duplicated().any():
+                raise ValueError("Conflicting or repeated image paths in dataset index")
+        return index
+
     def create_splits(self) -> None:
         if self.index is None:
             raise RuntimeError("Index not built")
@@ -332,6 +368,7 @@ class DataEngine:
                 f"Configured data.split_group_key='{split_group_key}' is missing from index. "
                 f"Available columns: {sorted(self.index.columns)}"
             )
+        self.index = self._validate_index_rows(self.index, split_group_key)
         self.splits = {}
         # guard: if custom split names are configured, require split_fractions
         default_names = {"train", "val", "test"}
@@ -371,18 +408,10 @@ class DataEngine:
                 for pid in pid_list:
                     split_map[str(pid)] = name
             split_maps[source] = split_map
-        # Apply splits to index
-        split_col = []
-        for _, row in self.index.iterrows():
-            src = row["source"]
-            pid = str(row[split_group_key])
-            split = split_maps[src].get(pid)
-            if split is None:
-                # fallback to last split name
-                split = list(self.splits[src].keys())[-1]
-            split_col.append(split)
-        self.index = self.index.copy()
-        self.index["split"] = split_col
+        self.index = self.index.assign(
+            split=[split_maps[source][patient] for source, patient in
+                   zip(self.index["source"], self.index[split_group_key])]
+        )
         # Leakage check
         for src, ids in self.splits.items():
             split_names = list(ids.keys())
@@ -417,7 +446,7 @@ class DataEngine:
                         )
 
         # Save split manifest for reproducibility
-        import json, hashlib
+        import json
         manifest = {
             "split_seed": self.cfg.split_seed,
             "split_group_key": split_group_key,
@@ -472,7 +501,8 @@ class DataEngine:
             dataset = XRayDataset(df_split, self.label_cols, transforms=transform, model_representation=self.cfg.model_representation, preprocess_cfg=self.cfg.preprocess)
             gen = torch.Generator()
             # Keep per-split shuffling deterministic across repeated runs.
-            gen.manual_seed(int(self.cfg.split_seed) + (abs(hash(str(split))) % (2**16)))
+            split_seed = int.from_bytes(hashlib.sha256(split.encode()).digest()[:2], "big")
+            gen.manual_seed(int(self.cfg.split_seed) + split_seed)
             loaders[split] = DataLoader(
                 dataset,
                 batch_size=batch_size,

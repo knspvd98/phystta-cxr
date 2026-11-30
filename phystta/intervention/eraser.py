@@ -123,15 +123,23 @@ class MatrixProjectionEraser(BaseEraser):
         if P.dim() != 2 or P.shape[0] != P.shape[1]:
             raise ValueError("Projection matrix P must be square [D,D].")
         self.register_buffer("P", P)
+        center = None if "affine_center" not in self.meta else P.new_tensor(self.meta["affine_center"])
+        if center is not None and center.shape != (P.shape[0],):
+            raise ValueError("Projection center must have one value per feature.")
+        self.register_buffer("center", center, persistent=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return x @ self.P
+        if self.center is None:
+            return x @ self.P
+        return (x - self.center) @ self.P + self.center
 
     def validate_projection(self, atol: float = 1e-4) -> Dict[str, float]:
         P = self.P
         idem = float((P @ P - P).abs().max().item())
         symm = float((P - P.T).abs().max().item())
-        return {"idempotence_err": idem, "symmetry_err": symm, "ok": float(idem < atol and symm < atol)}
+        # The fitted LEACE operator is generally oblique.
+        return {"idempotence_err": idem, "symmetry_err": symm,
+                "ok": float(idem < atol and (self.center is not None or symm < atol))}
 
     def state_dict(self, *args, **kwargs):
         sd = {"P": self.P}
@@ -151,6 +159,7 @@ class MatrixProjectionEraser(BaseEraser):
             self.P.copy_(P)
         else:
             self.register_buffer("P", P)
+        self.center = None if "affine_center" not in self.meta else self.P.new_tensor(self.meta["affine_center"])
 
 
 class KernelEraser(BaseEraser):
@@ -337,39 +346,25 @@ class BiasSubspaceFitter:
         probe_target: str = "presence",
         ridge: float = 1e-4,
     ) -> Tuple[np.ndarray, Dict[str, float]]:
-        """
-        LEACE-like closed-form linear erasure:
-        Build linear projection P that removes linear predictability of nuisance S.
-        """
-        Z = np.concatenate([z_clean, z_shifted], axis=0).astype(np.float64)
-        if probe_target == "presence":
-            s = np.concatenate([np.zeros((len(z_clean), 1)), np.ones((len(z_shifted), 1))], axis=0).astype(np.float64)
-        else:
-            s = np.concatenate([np.zeros((len(z_clean), 1)), intensities.reshape(-1, 1)], axis=0).astype(np.float64)
-        Zc = Z - Z.mean(axis=0, keepdims=True)
-        Sc = s - s.mean(axis=0, keepdims=True)
-        n = max(len(Zc), 1)
-        Czz = (Zc.T @ Zc) / n
-        Czs = (Zc.T @ Sc) / n
-        D = Czz.shape[0]
-        Czz = Czz + ridge * np.eye(D, dtype=np.float64)
-        W = np.linalg.solve(Czz, Czs)  # [D,m]
-        M = Czs.T @ W  # [m,m]
-        M_pinv = np.linalg.pinv(M, rcond=1e-8)
-        P = np.eye(D, dtype=np.float64) - W @ M_pinv @ Czs.T
-        # Symmetrize for numerical stability.
-        P = 0.5 * (P + P.T)
-        # Empirical residual linear predictability proxy.
-        Z_after = Zc @ P
-        Czs_after = (Z_after.T @ Sc) / n
-        leakage = float(np.linalg.norm(Czs_after))
-        meta = {
-            "method": "leace",
-            "ridge": float(ridge),
-            "leakage_norm": leakage,
-            "target_dim": int(s.shape[1]),
+        """Fit the upstream affine LEACE operator and return its row-vector form."""
+        from concept_erasure import LeaceEraser
+
+        z = torch.as_tensor(np.concatenate((z_clean, z_shifted)), dtype=torch.float64)
+        target = np.ones(len(z_shifted)) if probe_target == "presence" else intensities.reshape(-1)
+        nuisance = torch.as_tensor(
+            np.concatenate((np.zeros(len(z_clean)), target)), dtype=z.dtype,
+        ).unsqueeze(1)
+        # The upstream fitter provides supported covariance shrinkage. A zero
+        # ridge selects the empirical covariance.
+        if not np.isfinite(ridge) or ridge < 0:
+            raise ValueError("LEACE regularization must be finite and nonnegative")
+        eraser = LeaceEraser.fit(z, nuisance, shrinkage=ridge > 0, constrain_cov_trace=False)
+        edited = eraser(z)
+        covariance = (edited - edited.mean(dim=0)).T @ (nuisance - nuisance.mean(dim=0)) / len(z)
+        return eraser.P.T.numpy().astype(np.float32), {
+            "method": "leace", "shrinkage": ridge > 0, "affine_center": eraser.bias.tolist(),
+            "leakage_norm": float(torch.linalg.vector_norm(covariance)), "target_dim": nuisance.shape[1],
         }
-        return P.astype(np.float32), meta
 
     def fit_probe(
         self,

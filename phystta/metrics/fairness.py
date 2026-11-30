@@ -36,7 +36,7 @@ def worst_group_auc(labels: np.ndarray, probs: np.ndarray, groups: np.ndarray, m
         for g, mask in masks.items():
             y = labels[:, i]
             p = probs[:, i]
-            valid = (y >= 0) & mask
+            valid = np.isin(y, (0, 1)) & np.isfinite(p) & mask
             if valid.sum() < min_group_size:
                 continue
             if len(np.unique(y[valid])) < 2:
@@ -75,7 +75,7 @@ def underdiagnosis_gap(labels: np.ndarray, probs: np.ndarray, groups: np.ndarray
         for g, mask in masks.items():
             y = labels[:, i]
             p = probs[:, i]
-            valid = (y >= 0) & mask
+            valid = np.isin(y, (0, 1)) & np.isfinite(p) & mask
             if valid.sum() < min_group_size:
                 continue
             if len(np.unique(y[valid])) < 2:
@@ -98,7 +98,7 @@ def ece_gap(labels: np.ndarray, probs: np.ndarray, groups: np.ndarray, n_bins: i
     for g, mask in masks.items():
         y = labels[mask]
         p = probs[mask]
-        valid = y >= 0
+        valid = np.isin(y, (0, 1)) & np.isfinite(p)
         if valid.sum() < min_group_size:
             continue
         eces.append(expected_calibration_error(p[valid], y[valid], n_bins=n_bins))

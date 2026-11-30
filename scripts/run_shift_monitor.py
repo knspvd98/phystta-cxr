@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
+from torch.utils.data import DataLoader, Subset
 
 from phystta.config.loader import load_config
 from phystta.data import DataEngine
@@ -14,6 +15,8 @@ from phystta.models import EncoderFactory, load_head_meta, validate_head_meta
 from phystta.shifts import ShiftManager
 from phystta.safety.shift_id import ShiftIdentifierV2
 from phystta.monitoring import ShiftMonitor
+from phystta.data.split import patient_level_split_custom
+from phystta.utils.io import metric_report_json, write_reprovenance_bundle
 from phystta.utils import set_global_seed, sample_ids_from_batch, load_torch_artifact
 from phystta.viz import build_shift_monitor_figures
 
@@ -39,7 +42,11 @@ def main() -> None:
         raise RuntimeError("monitoring.enabled=false in config; enable monitoring block to run this script")
 
     out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.drift_start < 0 or not 0 <= args.intensity <= 1:
+        parser.error("Drift start must be nonnegative and intensity in [0, 1].")
+    if cfg.data.calib_split == cfg.data.eval_split:
+        raise ValueError("Monitor calibration and evaluation require disjoint patient cohorts.")
+    out_dir.mkdir(parents=True, exist_ok=False)
 
     data_engine = DataEngine(cfg.data).attach_runtime_contract(cfg)
     data_engine.build_index()
@@ -87,11 +94,28 @@ def main() -> None:
     shift_manager = ShiftManager(seed=cfg.shifts.seed)
     shift_id = ShiftIdentifierV2(score_family=cfg.monitoring.scores)
 
-    # reference bank from calibration split
+    # Estimate score thresholds on groups held out from the reference bank.
+    dataset = calib_loader.dataset
+    group_col = cfg.data.split_group_key or "patient_id"
+    group_split = patient_level_split_custom(dataset.df, [], seed, {"reference": .5, "threshold": .5},
+                                             group_col=group_col)
+    rng = np.random.default_rng(seed)
+    reference_ids = np.flatnonzero(dataset.df[group_col].astype(str).isin(group_split["reference"]))
+    reference_ids = rng.permutation(reference_ids)[:max(512, calib_loader.batch_size)]
+    calibration_ids = rng.permutation(np.flatnonzero(dataset.df[group_col].astype(str).isin(group_split["threshold"])))
+    ref_loader = DataLoader(Subset(dataset, reference_ids.tolist()), batch_size=calib_loader.batch_size)
+    calibration_loader = DataLoader(Subset(dataset, calibration_ids.tolist()),
+                                    batch_size=calib_loader.batch_size, drop_last=True)
+    eval_loader = DataLoader(eval_loader.dataset, batch_size=calib_loader.batch_size,
+                             num_workers=cfg.train.num_workers, drop_last=True)
+    if not len(eval_loader):
+        raise ValueError("Monitor evaluation requires at least one complete batch.")
+
+    # The reference bank remains frozen throughout both threshold fitting and replay.
     feats_ref = []
     probs_ref = []
     with torch.no_grad():
-        for batch in calib_loader:
+        for batch in ref_loader:
             x = batch["image"].to(device)
             z = enc.encode(x)
             logits = head(z)
@@ -103,7 +127,7 @@ def main() -> None:
     # baseline score distribution (clean batches)
     baseline_scores = {k: [] for k in cfg.monitoring.scores}
     with torch.no_grad():
-        for bidx, batch in enumerate(calib_loader):
+        for bidx, batch in enumerate(calibration_loader):
             if bidx >= cfg.monitoring.warmup_batches:
                 break
             x = batch["image"].to(device)
@@ -111,26 +135,30 @@ def main() -> None:
             logits = head(z)
             scores = shift_id.compute_scores(feats_ref, probs_ref, z.detach().cpu().numpy(), torch.sigmoid(logits).detach().cpu().numpy())
             for k in cfg.monitoring.scores:
-                baseline_scores[k].append(float(scores.get(k, 0.0)))
+                baseline_scores[k].append(float(scores.get(k, float("nan"))))
 
     monitor = ShiftMonitor(alert_quantile=cfg.monitoring.alert_quantile, min_consecutive_alerts=cfg.monitoring.min_consecutive_alerts)
     thresholds = monitor.calibrate(baseline_scores)
 
+    drift_enabled = args.shift_type != "none" and args.intensity > 0
     rows = []
-    max_batches = cfg.monitoring.max_batches if cfg.monitoring.max_batches is not None else 10**9
+    max_batches = cfg.monitoring.max_batches if cfg.monitoring.max_batches is not None else len(eval_loader)
+    if max_batches < 1:
+        raise ValueError("Monitor max_batches must be positive.")
     with torch.no_grad():
         for bidx, batch in enumerate(eval_loader):
             if bidx >= max_batches:
                 break
             x = batch["image"].to(device)
-            if bidx >= args.drift_start and args.shift_type != "none" and args.intensity > 0:
+            drift_active = drift_enabled and bidx >= args.drift_start
+            if drift_active:
                 sample_ids = sample_ids_from_batch(batch)
                 x = shift_manager.apply_batch(x, args.shift_type, args.intensity, sample_ids=sample_ids)
             z = enc.encode(x)
             logits = head(z)
             scores = shift_id.compute_scores(feats_ref, probs_ref, z.detach().cpu().numpy(), torch.sigmoid(logits).detach().cpu().numpy())
             for k in cfg.monitoring.scores:
-                ev = monitor.update(k, float(scores.get(k, 0.0)), bidx)
+                ev = monitor.update(k, float(scores.get(k, float("nan"))), bidx)
                 rows.append(
                     {
                         "step": bidx,
@@ -139,24 +167,44 @@ def main() -> None:
                         "threshold": ev.threshold,
                         "alert": ev.alert,
                         "reason": ev.reason,
-                        "drift_active": bidx >= args.drift_start,
+                        "drift_active": drift_active,
                     }
                 )
-
-    import pandas as pd
 
     df = pd.DataFrame(rows)
     df.to_csv(out_dir / "monitor_events.csv", index=False)
     figure_outputs = build_shift_monitor_figures(out_dir=out_dir, monitor_df=df, drift_start=int(args.drift_start))
+    by_score = {}
+    for name, records in df.groupby("score_key"):
+        clean = records[~records["drift_active"] & np.isfinite(records["score"])]
+        shifted = records[records["drift_active"] & np.isfinite(records["score"])]
+        alerted = shifted[shifted["alert"]]
+        by_score[name] = {
+            "clean_windows": len(clean),
+            "false_alert_windows": int(clean["alert"].sum()),
+            "shifted_windows": len(shifted),
+            "shifted_alert_windows": int(shifted["alert"].sum()),
+            "first_detection_delay_windows": int(alerted["step"].min() - args.drift_start) if len(alerted) else None,
+            "missing_windows": int((~np.isfinite(records["score"])).sum()),
+        }
     summary = {
         "thresholds": thresholds,
-        "n_events": int(len(df)),
-        "n_alerts": int(df["alert"].sum()) if not df.empty else 0,
-        "first_alert_step": int(df[df["alert"]]["step"].min()) if not df[df["alert"]].empty else -1,
-        "drift_start": int(args.drift_start),
+        "calibration": monitor.calibration(),
+        "reference_images": len(reference_ids),
+        "batch_size": calib_loader.batch_size,
+        "n_events": len(df),
+        "n_alerts": int(df["alert"].sum()),
+        "drift_start": args.drift_start if drift_enabled else None,
+        "by_score": by_score,
         "figure_outputs": figure_outputs,
     }
-    (out_dir / "monitor_summary.json").write_text(json.dumps(summary, indent=2))
+    (out_dir / "monitor_summary.json").write_text(metric_report_json(summary), encoding="utf-8")
+    write_reprovenance_bundle(out_dir, cfg=cfg, config_path=args.config,
+                              artifact_manifest={"monitor": summary, "model_revision": enc_cfg.revision,
+                                                 "seed": seed, "shift": args.shift_type, "intensity": args.intensity},
+                              input_artifact_paths={"head": enc_cfg.head_path,
+                                                    "split": cfg.data.index_dir / "split_manifest.json"})
+
 
 
 if __name__ == "__main__":

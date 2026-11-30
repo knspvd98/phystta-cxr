@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from phystta.config.loader import load_config
+from phystta.utils.io import metric_report_json
 from phystta.utils.report_contract import contract_status
 
 
@@ -111,7 +112,7 @@ def _erasure_delta_summary(df: pd.DataFrame | None) -> Dict[str, Any]:
     if work.empty:
         return {}
     index_cols = [c for c in ["shift", "realism_level", "intensity", "profile"] if c in work.columns]
-    pivot = work.pivot_table(index=index_cols, columns="method", aggfunc="mean")
+    pivot = work.groupby([*index_cols, "method"], dropna=False).mean(numeric_only=True).unstack("method")
     out: Dict[str, Any] = {}
     for metric in ["auroc_macro", "auprc_macro", "ece", "brier", "risk_at_coverage", "expected_harm", "coverage_realized", "abstain_rate"]:
         if (metric, "no_eraser") not in pivot.columns or (metric, "eraser") not in pivot.columns:
@@ -346,7 +347,7 @@ def main() -> None:
     }
     if launcher_root is not None:
         artifact_index["launcher_root"] = str(launcher_root)
-    (out_dir / "public_mainline_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out_dir / "public_mainline_summary.json").write_text(metric_report_json(summary), encoding="utf-8")
     (out_dir / "artifact_index.json").write_text(json.dumps(artifact_index, indent=2), encoding="utf-8")
     print(f"Saved bounded public-mainline summary to {out_dir}")
 

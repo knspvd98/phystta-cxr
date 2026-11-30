@@ -43,3 +43,15 @@ def test_patient_level_split_uses_group_col_and_is_reproducible():
     assert train.isdisjoint(test)
     assert val.isdisjoint(test)
     assert all(":" in g for g in train | val | test)
+
+
+def test_duplicate_and_reordered_patient_rows_preserve_group_assignment():
+    frame = pd.DataFrame({"patient_id": ["0001", "0002", " 0001 ", "0003", "0004", "0005", "0006"],
+                          "label": [1, 0, -1, 0, 1, 0, 1]})
+    kwargs = dict(label_cols=["label"], seed=5, train_frac=.5, val_frac=0, test_frac=.5)
+    split = patient_level_split(frame, **kwargs)
+
+    assert split == patient_level_split(frame.sample(frac=1, random_state=9), **kwargs)
+    assert split["val"] == []
+    assert set(split["train"]).isdisjoint(split["test"])
+    assert set(split["train"] + split["test"]) == set(frame["patient_id"].str.strip())

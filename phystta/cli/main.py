@@ -20,7 +20,7 @@ SCRIPT_MAP = {
 }
 
 PIPELINE_NOTES = {
-    "public-mainline": "recommended bounded public acquisition-context launcher",
+    "public-mainline": "bounded MIMIC-CXR acquisition or portable CPU and radiograph benchmark",
     "paper-suite": "historical umbrella alias; prefer public-mainline",
     "end-to-end": "historical convenience wrapper",
     "safety-eval": "canonical safety-policy evaluation entrypoint",
@@ -58,7 +58,7 @@ def parse_args() -> argparse.Namespace:
         choices=sorted(SCRIPT_MAP.keys()),
         help="Named pipeline entrypoint.",
     )
-    run.add_argument("args", nargs=argparse.REMAINDER, help="Arguments passed to selected pipeline script.")
+    run.add_argument("args", nargs=argparse.REMAINDER, help="Pipeline arguments. For public-mainline, use --profile cpu or --profile pneumoniamnist for the portable benchmark.")
 
     list_cmd = sub.add_parser("list", help="List available pipeline entrypoints and canonical/historical notes")
     list_cmd.add_argument("--json", action="store_true")
@@ -83,6 +83,11 @@ def main() -> None:
     script_args = list(args.args or [])
     if script_args and script_args[0] == "--":
         script_args = script_args[1:]
+    if args.pipeline == "public-mainline" and any(arg.split("=", 1)[0] == "--profile" for arg in script_args):
+        from .benchmark import main as benchmark_main
+
+        benchmark_main(script_args)
+        return
     code = _run_script(script, script_args)
     raise SystemExit(code)
 

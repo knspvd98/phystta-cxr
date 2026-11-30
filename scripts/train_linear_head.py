@@ -33,6 +33,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--device", default=None)
     parser.add_argument("--encoder_profile", default=None)
+    parser.add_argument("--log_path", help="Log path (defaults to a sibling of the output head).")
     parser.add_argument("--log_every", type=int, default=25)
     args = parser.parse_args()
 
@@ -43,7 +44,7 @@ def main() -> None:
 
     out_head = Path(args.out_head)
     out_head.parent.mkdir(parents=True, exist_ok=True)
-    log_path = Path("/workspace/logs/train_linear_head_podrun.log")
+    log_path = Path(args.log_path) if args.log_path else out_head.with_suffix(".train.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def log(msg: str) -> None:
@@ -60,6 +61,8 @@ def main() -> None:
     train_split = cfg.data.head_split
     val_split = cfg.data.head_val_split or cfg.data.calib_split
 
+    if cfg.data.eval_split in {train_split, val_split}:
+        raise ValueError("Head fitting and validation require a separate evaluation split.")
     train_df = data_engine.get_split_df(train_split)
     val_df = data_engine.get_split_df(val_split)
     group_key = require_group_key(train_df, preferred=cfg.intervention.group_key)

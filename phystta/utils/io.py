@@ -59,17 +59,27 @@ def load_torch_state_dict(path, map_location: str | None = "cpu", key: str | Non
 def repo_fingerprint(root: Optional[Path] = None) -> Dict[str, Any]:
     root = Path(root or Path(__file__).resolve().parents[2])
     git_sha = None
-    try:
-        git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
-    except Exception:
-        git_sha = None
-    from .hash import hash_code
+    if (root / ".git").exists():
+        try:
+            git_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, stderr=subprocess.DEVNULL,
+            ).decode().strip()
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    from .hash import hash_files
     from .versions import get_versions
 
+    package = root / "phystta"
+    source_files = list(package.rglob("*.py")) + list(package.rglob("*.html"))
+    if (root / "pyproject.toml").is_file():
+        source_files += list((root / "scripts").rglob("*.py")) + [root / "pyproject.toml"]
+    if not source_files:
+        source_files = list(root.rglob("*.py"))
+    source_sha = hash_files(source_files)
     return {
         "repo_root": str(root),
-        "git_sha_or_repo_fingerprint": git_sha or hash_code(root),
-        "code_sha256": hash_code(root),
+        "git_sha_or_repo_fingerprint": git_sha or source_sha,
+        "code_sha256": source_sha,
         "versions": get_versions(["torch", "torchvision", "numpy", "pandas", "scikit-learn", "PyYAML"]),
     }
 

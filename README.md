@@ -1,4 +1,6 @@
-<img src="docs/assets/header.svg" width="100%" alt="PhysTTA-CXR — reliability under technical image shifts.">
+# PhysTTA-CXR
+
+[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10 or newer">
@@ -7,24 +9,30 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-687a87?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p><a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
+<p><a href="https://knspvd98.github.io/phystta-cxr/">Live workbench</a> · <a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
 
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 
 This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). The current experiments and configurations postdate the publication.
 
+| Representations & CI whiskers | Calibration & reliability |
+| :---: | :---: |
+| [![Representation comparisons with confidence-interval whiskers, nuisance probes, and Brier curves](docs/assets/representations.png)](docs/assets/representations.png) | [![Reliability with calibration, risk–coverage, view sensitivity, and held-out metrics](docs/assets/reliability.png)](docs/assets/reliability.png) |
+
+The workbench views show the deduplicated 621-image PneumoniaMNIST evaluation. [Paired benchmark guide](docs/bounded_benchmark.md) · [Design specification](docs/DESIGN_SPEC.md)
+
 ## What it evaluates
 
 | Question | Evaluation |
 | :--- | :--- |
-| How does the image change? | Simulated technical shifts and quality checks on matched image pairs. |
+| How does the image change? | Controlled image-space shifts and quality checks on matched image pairs. |
 | What does the representation retain? | Linear, kernel, steering and task-preserving interventions on acquisition information. |
 | How reliable are predictions? | Discrimination, calibration, underdiagnosis across groups, uncertainty and selective prediction. |
 | How does the decision policy transfer? | Shift-aware policies and frozen external evaluation. |
 
 [![PneumoniaMNIST baseline response to horizontal blur: AUROC and change in Brier score](docs/assets/blur-response.png)](docs/assets/blur-response.png)
 
-An existing baseline example on PneumoniaMNIST: 624 paired test images, pooled-pixel logistic regression and horizontal blur. [Saved metrics](docs/assets/blur-response.json) · [Dataset source](https://doi.org/10.5281/zenodo.10519652).
+The historical PneumoniaMNIST baseline preview used 624 paired test images, pooled-pixel logistic regression and horizontal blur. [Saved metrics](docs/assets/blur-response.json) · [Dataset source](https://doi.org/10.5281/zenodo.10519652).
 
 <details>
 <summary>Study architecture</summary>
@@ -33,7 +41,7 @@ An existing baseline example on PneumoniaMNIST: 624 paired test images, pooled-p
 
 </details>
 
-The simulated shifts approximate changes in image space. Compare them with real acquisition variability before drawing conclusions about robustness. PhysTTA is for research use only.
+The transformations approximate image-space changes. Real technical pairs and external cohorts require their own evaluation. PhysTTA is for research use only and is unsuitable for clinical diagnosis.
 
 ## Getting started
 
@@ -47,7 +55,16 @@ phystta list
 phystta run public-mainline -- --help
 ```
 
-The CLI lists the available pipelines. The `public-mainline` entry point runs the bounded public MIMIC-CXR acquisition-context workflow. For a small synthetic fixture, use `python scripts/make_minicxr_dataset.py --out_dir data/minicxr --n_patients 32`. Install with `python -m pip install -e ".[full]"` for the optional model integrations.
+Run the complete CPU benchmark and open its offline workbench.
+
+```bash
+phystta run public-mainline -- --profile cpu --out outputs/cpu
+open outputs/cpu/index.html
+```
+
+The portable workflow fits a frozen source model, evaluates four representation edits or controls and a test-time adaptation baseline, and generates held-out reliability and probe reports. The [paired benchmark guide](docs/bounded_benchmark.md) covers the real-image profile, results, run comparison and artifacts.
+
+The [MIMIC-CXR acquisition-context workflow](docs/canonical_public_mimic_experiment_contract.md) prepares credentialed source data, validates the frozen model and runs the native experiment stages. Install with `python -m pip install -e ".[full]"` for optional model integrations and multilabel stratification.
 
 Obtain datasets under their own access terms. For supported datasets and the fields needed for each evaluation, see the [dataset guide](docs/public_dataset_capabilities.md) and [label harmonization rules](docs/external_label_harmonization.md).
 

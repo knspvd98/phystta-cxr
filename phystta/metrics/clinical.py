@@ -40,7 +40,7 @@ def clinical_risk_at_threshold(
     if p.shape != y.shape:
         raise ValueError("probs and labels shape mismatch")
     preds = (p >= threshold).astype(int)
-    valid = y >= 0
+    valid = np.isin(y, (0, 1)) & np.isfinite(p)
     if p.ndim == 1:
         p = p.reshape(-1, 1)
         y = y.reshape(-1, 1)
@@ -73,7 +73,7 @@ def expected_cost_from_probs(
     y = np.asarray(labels, dtype=float)
     if p.shape != y.shape:
         raise ValueError("probs and labels shape mismatch")
-    valid = y >= 0
+    valid = np.isin(y, (0, 1)) & np.isfinite(p)
     preds = (p >= 0.5).astype(int)
     if p.ndim == 1:
         p = p.reshape(-1, 1)
@@ -111,7 +111,7 @@ def optimal_thresholds(labels: np.ndarray, probs: np.ndarray, cost_fn: float = 1
     for i in range(probs.shape[1]):
         y = labels[:, i]
         p = probs[:, i]
-        valid = y >= 0
+        valid = np.isin(y, (0, 1)) & np.isfinite(p)
         if valid.sum() == 0:
             thresholds.append(0.5)
             continue
