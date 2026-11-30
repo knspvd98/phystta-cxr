@@ -192,7 +192,10 @@ def view_features(images, encoder):
 def memo_view_probabilities(views, weight, bias, lr=0.05):
     # Analytic gradient of Bernoulli marginal entropy. One independent SGD step
     # per image, then predict on the original view using its adapted linear head.
+    views = np.asarray(views, dtype=np.float64)
+    weight = np.asarray(weight, dtype=np.float64)
     p = expit(views @ weight + bias)
+    # Float32 rounds 1 - 1e-12 back to 1, making the entropy slope infinite.
     marginal = p.mean(axis=1).clip(1e-12, 1 - 1e-12)
     slope = np.log1p(-marginal) - np.log(marginal)
     logistic_gradient = p * (1 - p)
