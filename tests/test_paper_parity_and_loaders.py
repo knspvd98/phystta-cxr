@@ -240,3 +240,24 @@ def test_encoder_wrapper_unwraps_hf_model_output_objects() -> None:
     assert wrapper.dim == 512
 
 
+def test_probe_meta_uses_canonical_sorted_label_cols() -> None:
+    from phystta.intervention.probes import _canonical_label_cols
+
+    cfg_stub = SimpleNamespace(
+        data=SimpleNamespace(
+            label_cols=None,
+            sources=[SimpleNamespace(label_cols=["No Finding", "Atelectasis", "Edema"])],
+        )
+    )
+    assert _canonical_label_cols(cfg_stub) == ["Atelectasis", "Edema", "No Finding"]
+
+    cfg_explicit = SimpleNamespace(
+        data=SimpleNamespace(
+            label_cols=["No Finding", "Edema"],
+            sources=[SimpleNamespace(label_cols=["Edema", "No Finding"])],
+        )
+    )
+    assert _canonical_label_cols(cfg_explicit) == ["No Finding", "Edema"]
+
+
+

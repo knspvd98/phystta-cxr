@@ -268,6 +268,19 @@ def _fit_steering_eraser(
     return eraser
 
 
+def _resolve_label_cols(meta_info, cfg) -> List[str]:
+    if cfg is not None:
+        if getattr(cfg.data, "label_cols", None):
+            return list(cfg.data.label_cols)
+        cols = sorted({c for src in (cfg.data.sources or []) for c in (src.label_cols or [])})
+        if cols:
+            return cols
+    raw = meta_info.get("label_cols", "")
+    if isinstance(raw, (list, tuple)):
+        return [str(c) for c in raw if str(c).strip()]
+    return [c.strip() for c in str(raw).split(",") if c.strip()]
+
+
 def _critical_indices(meta_info, cfg, label_cols: List[str]) -> Optional[List[int]]:
     crit = None
     if cfg and cfg.eraser.critical_labels:
@@ -474,7 +487,7 @@ def _fit_and_save_single(
             if args.head_path is None:
                 raise RuntimeError("task_preserve requires --head_path or config.model.encoder.head_path")
             if cfg is not None:
-                label_cols = meta_info.get("label_cols", "").split(",") if meta_info.get("label_cols") else None
+                label_cols = _resolve_label_cols(meta_info, cfg) or None
                 head = resolve_head_contract(
                     cfg,
                     label_cols=label_cols,
@@ -490,7 +503,7 @@ def _fit_and_save_single(
         diagnostic_head = head
         critical_idx = None
         if cfg is not None:
-            label_cols = meta_info.get("label_cols", "").split(",") if meta_info.get("label_cols") else []
+            label_cols = _resolve_label_cols(meta_info, cfg)
             critical_idx = _critical_indices(meta_info, cfg, label_cols)
         eraser = _fit_steering_eraser(
             z_clean,
@@ -545,7 +558,7 @@ def _fit_and_save_single(
     if args.task_preserve and args.task_preserve != "none":
         if args.head_path is None:
             raise RuntimeError("task_preserve requires --head_path or config.model.encoder.head_path")
-        label_cols = meta_info.get("label_cols", "").split(",") if meta_info.get("label_cols") else []
+        label_cols = _resolve_label_cols(meta_info, cfg)
         if cfg is not None:
             head = resolve_head_contract(
                 cfg,
@@ -574,7 +587,7 @@ def _fit_and_save_single(
 
     if diagnostic_head is not None:
         idx = None
-        label_cols = meta_info.get("label_cols", "").split(",") if meta_info.get("label_cols") else []
+        label_cols = _resolve_label_cols(meta_info, cfg)
         if cfg is not None:
             idx = _critical_indices(meta_info, cfg, label_cols)
         meta["recovery_diagnostic"] = logit_recovery_diagnostic(
