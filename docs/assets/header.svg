@@ -1,4 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-label="PhysTTA-CXR — reliability under technical image shifts.">
-<rect width="1200" height="220" rx="12" fill="#172333"/><path d="M38 32V188" stroke="#bbafdf" stroke-width="4"/>
-<g font-family="Arial, Helvetica, sans-serif"><text x="63" y="52" font-size="13" letter-spacing="3" fill="#b9abd8">CHEST RADIOGRAPHY / RESEARCH SOFTWARE</text><text x="59" y="126" font-size="66" font-weight="700" letter-spacing="-2" fill="#f4f0f8">PhysTTA-CXR</text><text x="64" y="175" font-size="22" fill="#bec9d7">Reliability under technical image shifts</text></g>
-<g fill="none" stroke-width="2"><rect x="922" y="45" width="106" height="132" rx="5" stroke="#566478"/><rect x="946" y="33" width="106" height="132" rx="5" stroke="#8b83af"/><rect x="970" y="21" width="106" height="132" rx="5" stroke="#bbafdf"/><path d="M988 51h70m-70 25h70m-70 25h70m-70 25h70" stroke="#566478"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-label="PhysTTA-CXR — Reliability under technical image shifts">
+  <rect x="0.5" y="0.5" width="1199" height="219" rx="12" fill="#0A0B0D" stroke="#242933"/>
+  <rect x="14.5" y="14.5" width="1171" height="191" rx="8" fill="#111316" stroke="#1E2229"/>
+  <circle cx="48" cy="64" r="4" fill="#F97066"/>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">
+    <text x="64" y="69" font-size="14" font-weight="500" fill="#98A0AD">Chest radiography research workbench</text>
+    <text x="46" y="132" font-size="56" font-weight="500" letter-spacing="-1.6" fill="#F2F4F7">PhysTTA-CXR</text>
+    <text x="48" y="168" font-size="19" font-weight="400" fill="#98A0AD">Reliability under technical acquisition and processing shifts</text>
+  </g>
+  <!-- Hairline-adopted isometric 3-plate radiograph stack -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(888, 22)">
+    <!-- Plate 1 (clean reference, bottom) -->
+    <path d="M56 138 L142 95 L228 138 L142 181 Z" fill="#111316" stroke="#3B4252" stroke-width="1.4"/>
+    <path d="M64 138 L142 99 L220 138" stroke="#262B34" stroke-width="1"/>
+    <!-- Plate 2 (shifted exposure, middle) -->
+    <path d="M56 108 L142 65 L228 108 L142 151 Z" fill="#111316" stroke="#646C79" stroke-width="1.5"/>
+    <path d="M64 108 L142 69 L220 108" stroke="#2D3340" stroke-width="1"/>
+    <!-- Plate 3 (task-preserving measurement plate, top — single coral highlight) -->
+    <path d="M56 76 L142 33 L228 76 L142 119 Z" fill="#111316" stroke="#F97066" stroke-width="1.8"/>
+    <path d="M66 76 L142 38 L218 76" stroke="#444C5C" stroke-width="1"/>
+    <path d="M104 66 L154 91 M118 59 L168 84 M132 52 L182 77" stroke="#98A0AD" stroke-width="1.2"/>
+    <circle cx="142" cy="48" r="2.5" fill="#F97066"/>
+  </g>
+</svg>

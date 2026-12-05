@@ -526,8 +526,156 @@ function render({focus=document.activeElement?.dataset.focus, headingFocus=false
       wrapper.setAttribute("role","region");
     }
   });
+  mountRadiographPlates();
   if (headingFocus) root.querySelector("h1").focus({preventScroll:true});
   else if (focus) focusNamed(focus);
+}
+
+/* Hairline-adopted isometric 3-plate radiograph stack (derived from docs/assets/header.svg)
+   for unavailable/empty diagnostic figure slots. Runs strictly inline under CSP default-src 'none'. */
+let disposeHairlines = [];
+function mountRadiographPlates() {
+  for (const fn of disposeHairlines) fn();
+  disposeHairlines = [];
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const r2 = n => Math.round(n * 100) / 100;
+  const poly = pts => "M" + pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join("L") + "Z";
+  const openP = pts => (pts.length ? "M" + pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join("L") : "");
+  const mk = (tag, attrs, parent) => {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+    if (parent) parent.appendChild(el);
+    return el;
+  };
+  const rrect = (x0, y0, x1, y1, r, n = 4) => {
+    const rx = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+    const cs = [[x1 - rx, y1 - rx, 0, Math.PI / 2], [x0 + rx, y1 - rx, Math.PI / 2, Math.PI],
+      [x0 + rx, y0 + rx, Math.PI, Math.PI * 1.5], [x1 - rx, y0 + rx, Math.PI * 1.5, Math.PI * 2]];
+    const pts = [];
+    for (const [cx, cy, a0, a1] of cs) {
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + ((a1 - a0) * i) / n;
+        pts.push({ u: cx + rx * Math.cos(a), v: cy + rx * Math.sin(a), nu: Math.cos(a), nv: Math.sin(a) });
+      }
+    }
+    return pts;
+  };
+  const hull = pts => {
+    const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], hi = [];
+    for (const p of s) { while (lo.length >= 2 && x(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = s.length - 1; i >= 0; i--) { const p = s[i]; while (hi.length >= 2 && x(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    lo.pop(); hi.pop();
+    return lo.concat(hi);
+  };
+  const c = Math.SQRT1_2;
+  const P = (x, y, z) => [200 + (x - y) * c * 1.68, 146 + ((x + y) * c * 0.5 - z) * 1.68];
+  const prism = (ring, inner, z0, z1) => ({
+    sil: poly(hull(ring.map(q => P(q.u, q.v, z0)).concat(ring.map(q => P(q.u, q.v, z1))))),
+    cr: openP(inner.filter(q => q.nu + q.nv > 0.05).map(q => P(q.u, q.v, z1))),
+  });
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  root.querySelectorAll(".plot-unavailable").forEach(box => {
+    const msg = box.textContent.trim();
+    const wrap = document.createElement("div");
+    wrap.className = "phystta-hairline";
+    wrap.setAttribute("aria-hidden", "true");
+    const stage = document.createElement("div");
+    stage.className = "phystta-hairline-stage";
+    const svg = mk("svg", { viewBox: "0 0 400 260", width: "192", height: "125" }, stage);
+    const read = document.createElement("span");
+    read.className = "phystta-hairline-read";
+    read.textContent = "3 plates · rest";
+    wrap.append(stage, read);
+    const text = document.createElement("span");
+    text.className = "plot-unavailable__msg";
+    text.textContent = msg;
+    box.replaceChildren(wrap, text);
+
+    const g = mk("g", {}, svg);
+    const plates = [
+      { name: "plate 1 · clean", x0: -48, y0: -38, x1: 24, y1: 18, restZ: 0 },
+      { name: "plate 2 · shift", x0: -34, y0: -24, x1: 38, y1: 32, restZ: 14 },
+      { name: "plate 3 · probe", x0: -20, y0: -10, x1: 52, y1: 46, restZ: 28 },
+    ].map(spec => {
+      const outer = rrect(spec.x0, spec.y0, spec.x1, spec.y1, 6, 4);
+      const inner = rrect(spec.x0 + 2.5, spec.y0 + 2.5, spec.x1 - 2.5, spec.y1 - 2.5, 4, 4);
+      const grp = mk("g", {}, g);
+      const sil = mk("path", { class: "sil" }, grp);
+      const cr = mk("path", { class: "lo" }, grp);
+      const bars = mk("path", { class: "lo" }, grp);
+      const dot = mk("circle", { r: "2", class: "dot off" }, grp);
+      return {
+        ...spec, outer, inner, sil, cr, bars, dot,
+        restCenter: P((spec.x0 + spec.x1) / 2, (spec.y0 + spec.y1) / 2, spec.restZ + 4),
+        z: spec.restZ, v: 0, target: spec.restZ,
+      };
+    });
+
+    let active = -1, raf = 0, lastTs = 0;
+    const draw = () => {
+      plates.forEach((p, idx) => {
+        const res = prism(p.outer, p.inner, p.z, p.z + 5);
+        p.sil.setAttribute("d", res.sil);
+        p.cr.setAttribute("d", res.cr);
+        const isHi = active === idx || (active === -1 && idx === 2);
+        p.sil.classList.toggle("hi", isHi);
+        if (idx === 2) {
+          const lines = [-1, 10, 21, 32].map(y => openP([P(p.x0 + 12, p.y0 + 10 + y * 0.8, p.z + 5.2), P(p.x1 - 12, p.y0 + 10 + y * 0.8, p.z + 5.2)])).join(" ");
+          p.bars.setAttribute("d", lines);
+        }
+        const [dx, dy] = P(p.x1 - 9, p.y0 + 9, p.z + 5.2);
+        p.dot.setAttribute("cx", String(r2(dx)));
+        p.dot.setAttribute("cy", String(r2(dy)));
+        p.dot.setAttribute("class", isHi ? "dot" : "dot off");
+      });
+    };
+    const tick = ts => {
+      raf = 0;
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      let moving = false;
+      for (const p of plates) {
+        if (reduced) { p.z = p.target; p.v = 0; }
+        else {
+          p.v += (100 * (p.target - p.z) - 18 * p.v) * dt;
+          p.z += p.v * dt;
+          if (Math.abs(p.target - p.z) > 0.08 || Math.abs(p.v) > 0.08) moving = true;
+          else { p.z = p.target; p.v = 0; }
+        }
+      }
+      draw();
+      if (moving) raf = requestAnimationFrame(tick);
+      else lastTs = 0;
+    };
+    const setHover = idx => {
+      if (idx === active) return;
+      active = idx;
+      plates.forEach((p, i) => { p.target = p.restZ + (idx < 0 ? 0 : i === idx ? 10 : i > idx ? 4 : -2); });
+      read.textContent = idx < 0 ? "3 plates · rest" : plates[idx].name;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const onMove = e => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const vx = ((e.clientX - rect.left) / rect.width) * 400;
+      const vy = ((e.clientY - rect.top) / rect.height) * 260;
+      let best = -1, bestD = 54;
+      plates.forEach((p, i) => { const d = Math.hypot(vx - p.restCenter[0], vy - p.restCenter[1]); if (d < bestD) { bestD = d; best = i; } });
+      setHover(best);
+    };
+    const onLeave = () => setHover(-1);
+    stage.addEventListener("pointermove", onMove);
+    stage.addEventListener("pointerleave", onLeave);
+    draw();
+    disposeHairlines.push(() => {
+      if (raf) cancelAnimationFrame(raf);
+      stage.removeEventListener("pointermove", onMove);
+      stage.removeEventListener("pointerleave", onLeave);
+    });
+  });
 }
 
 function setRun(id, focus) {
