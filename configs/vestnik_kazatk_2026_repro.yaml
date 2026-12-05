@@ -27,6 +27,7 @@ data:
       patient_orientation_code_meaning_col: PatientOrientationCodeSequence_CodeMeaning
       rows_col: Rows
       columns_col: Columns
+      missing_label_policy: zero
       label_cols:
         - No Finding
         - Enlarged Cardiomediastinum

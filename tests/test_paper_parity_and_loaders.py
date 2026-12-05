@@ -187,3 +187,38 @@ def test_foundation_state_dict_unwrapping_and_loader(tmp_path: Path, monkeypatch
     wrapper_sd = EncoderFactory.from_config(cfg_stub)
     feats_sd = wrapper_sd.encode(torch.zeros(2, 3, 16, 16))
     assert feats_sd.shape == (2, 8)
+
+
+def test_label_schema_missing_policy_and_realism_clean_anchor() -> None:
+    import numpy as np
+
+    from phystta.data.schema import LabelSchema
+    from phystta.shifts.realism import RealismCalibrator
+
+    zero_schema = LabelSchema(labels=["No Finding", "Edema"], missing_policy="zero")
+    assert zero_schema.normalize_label(1.0) == 1.0
+    assert zero_schema.normalize_label(0.0) == 0.0
+    assert zero_schema.normalize_label(float("nan")) == 0.0
+    assert zero_schema.normalize_label(None) == 0.0
+    assert zero_schema.normalize_label("") == 0.0
+    assert zero_schema.normalize_label(-1.0) == -1.0
+
+    ignore_schema = LabelSchema(labels=["No Finding", "Edema"], missing_policy="ignore")
+    assert ignore_schema.normalize_label(float("nan")) == -1.0
+    assert ignore_schema.normalize_label(None) == -1.0
+
+    calib = RealismCalibrator()
+    mapping = calib.fit(
+        "heel",
+        real_dists=np.array([0.15, 0.25, 0.35, 0.50]),
+        synth_dists_by_intensity={
+            0.0: np.array([0.0, 0.01]),
+            0.3: np.array([0.20, 0.22]),
+            0.6: np.array([0.45, 0.48]),
+        },
+        realism_levels=[0.0, 0.5, 1.0],
+    )
+    assert mapping.intensities[0] == 0.0
+    assert mapping.intensities[1] > 0.0
+    assert mapping.intensities[2] >= mapping.intensities[1]
+
