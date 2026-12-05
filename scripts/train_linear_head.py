@@ -96,10 +96,15 @@ def main() -> None:
     amp_enabled = bool(
         str(device).startswith("cuda") and getattr(cfg.train, "mixed_precision", False)
     )
+    amp_dtype = (
+        torch.bfloat16
+        if (amp_enabled and torch.cuda.is_bf16_supported())
+        else torch.float16
+    )
 
     def amp_ctx():
         if amp_enabled:
-            return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+            return torch.autocast(device_type="cuda", dtype=amp_dtype)
         return nullcontext()
 
     log(f"preprocess_signature={preprocess_signature(cfg)}")
@@ -157,20 +162,19 @@ def main() -> None:
             with torch.no_grad():
                 with amp_ctx():
                     z = encoder.encode(x)
+            z = z.float()
 
             if train:
                 opt.zero_grad(set_to_none=True)
-                with amp_ctx():
-                    logits = head(z)
+                logits = head(z)
                 loss = compute_loss(logits, y)
                 loss.backward()
                 opt.step()
             else:
                 with torch.no_grad():
-                    with amp_ctx():
-                        logits = head(z)
+                    logits = head(z)
                     loss = compute_loss(logits, y)
-                    val_probs_all.append(torch.sigmoid(logits.float()).cpu().numpy())
+                    val_probs_all.append(torch.sigmoid(logits).cpu().numpy())
                     val_labels_all.append(y.float().cpu().numpy())
 
             losses.append(float(loss.item()))

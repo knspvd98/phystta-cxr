@@ -78,6 +78,23 @@ def _normalize_state_dict_keys(state_dict: dict) -> dict:
     return cleaned
 
 
+def _unwrap_feature_tensor(feats) -> torch.Tensor:
+    if isinstance(feats, torch.Tensor):
+        return feats
+    for attr in ("image_embeds", "pooler_output"):
+        val = getattr(feats, attr, None)
+        if isinstance(val, torch.Tensor):
+            return val
+    last_hidden = getattr(feats, "last_hidden_state", None)
+    if isinstance(last_hidden, torch.Tensor):
+        return last_hidden[:, 0] if last_hidden.dim() == 3 else last_hidden
+    if isinstance(feats, (tuple, list)):
+        for item in feats:
+            if isinstance(item, torch.Tensor):
+                return item
+    raise TypeError(f"Unsupported encoder output type: {type(feats).__name__}")
+
+
 _FOUNDATION_DEFAULT_TIMM_ARCH = {
     "eva_x": "eva02_base_patch14_224",
     "chexfound": "vit_large_patch14_dinov2.lvd142m",
@@ -107,17 +124,14 @@ class EncoderWrapper(nn.Module):
         elif hasattr(self.model, "encode_image"):
             feats = self.model.encode_image(x)
         elif hasattr(self.model, "vision_model"):
-            out = self.model.vision_model(pixel_values=x)
-            if hasattr(out, "pooler_output") and out.pooler_output is not None:
-                feats = out.pooler_output
-            else:
-                feats = out.last_hidden_state[:, 0]
+            feats = self.model.vision_model(pixel_values=x)
         elif hasattr(self.model, "encoder"):
             feats = self.model.encoder(x)
         elif hasattr(self.model, "backbone"):
             feats = self.model.backbone(x)
         else:
             raise RuntimeError("EncoderWrapper could not find feature extractor. Tried: forward_features, forward_with_features, encoder, backbone.")
+        feats = _unwrap_feature_tensor(feats)
         if feats.dim() > 2:
             feats = torch.flatten(feats, 1)
         if self._dim is None:

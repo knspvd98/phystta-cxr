@@ -222,3 +222,21 @@ def test_label_schema_missing_policy_and_realism_clean_anchor() -> None:
     assert mapping.intensities[1] > 0.0
     assert mapping.intensities[2] >= mapping.intensities[1]
 
+
+def test_encoder_wrapper_unwraps_hf_model_output_objects() -> None:
+    from phystta.models.encoder_factory import EncoderWrapper
+
+    class _FakeHFClipV5(nn.Module):
+        def get_image_features(self, pixel_values: torch.Tensor):
+            bsz = pixel_values.shape[0]
+            return SimpleNamespace(
+                pooler_output=torch.ones(bsz, 512),
+                last_hidden_state=torch.zeros(bsz, 50, 768),
+            )
+
+    wrapper = EncoderWrapper(_FakeHFClipV5())
+    z = wrapper.encode(torch.zeros(3, 3, 224, 224))
+    assert z.shape == (3, 512)
+    assert wrapper.dim == 512
+
+
