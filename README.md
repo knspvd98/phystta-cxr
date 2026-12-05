@@ -1,15 +1,23 @@
-# PhysTTA-CXR
+<p align="center">
+  <img src="docs/assets/phystta-header.jpg" width="100%" alt="PhysTTA-CXR — Chest X-ray reliability under acquisition and image shifts">
+</p>
 
-[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
+<p align="center">
+  <a href="https://knspvd98.github.io/phystta-cxr/">Live workbench</a> &nbsp;·&nbsp;
+  <a href="#what-it-evaluates">Evaluation scope</a> &nbsp;·&nbsp;
+  <a href="#getting-started">Quick start</a> &nbsp;·&nbsp;
+  <a href="docs/dataflow_map.md">Pipeline</a> &nbsp;·&nbsp;
+  <a href="CITATION.cff">Citation</a>
+</p>
 
-<p>
+<p align="center">
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/PyTorch-a34e39?style=flat-square&amp;logo=pytorch&amp;logoColor=white" alt="PyTorch">
   <a href="https://doi.org/10.52167/1609-1817-2026-144-3-300-312"><img src="https://img.shields.io/badge/Paper-DOI-75658f?style=flat-square&amp;logo=doi&amp;logoColor=white" alt="Published study DOI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-687a87?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p><a href="https://knspvd98.github.io/phystta-cxr/">Live workbench</a> · <a href="#what-it-evaluates">Evaluation scope</a> · <a href="#getting-started">Quick start</a> · <a href="docs/dataflow_map.md">Pipeline</a> · <a href="CITATION.cff">Citation</a></p>
+[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
 
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 

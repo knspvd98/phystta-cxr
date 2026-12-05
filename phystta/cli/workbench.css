@@ -1,9 +1,12 @@
 :root {
   color-scheme: dark;
   --canvas: #0A0B0D;
+  --catalogue-bg: #0D0F12;
   --pane: #111316;
   --elevated: #181B20;
+  --entry-active: #1A1E25;
   --control: #1E2229;
+  --surface-active: #1F232B;
   --hover: #262B34;
   --thumb: #242933;
   --well: #050607;
@@ -11,13 +14,28 @@
   --rule: rgb(255 255 255 / .06);
   --control-edge: rgb(255 255 255 / .11);
   --control-hover-edge: rgb(255 255 255 / .18);
+  --row-hover: rgb(255 255 255 / .03);
+  --row-selected: rgb(255 255 255 / .065);
+  --pill-bg: rgb(255 255 255 / .05);
+  --favourable-bg: rgb(74 222 128 / .11);
+  --unfavourable-bg: rgb(248 113 113 / .11);
   --specular: inset 0 1px 0 rgb(255 255 255 / .06);
   --popover-shadow: 0 8px 24px rgb(0 0 0 / .45);
   --ink: #F2F4F7;
   --secondary: #98A0AD;
   --muted: #646C79;
+  --focus-ring: rgb(242 244 247 / .72);
+  --accent-coral: #F97066;
   --favourable: #4ADE80;
   --unfavourable: #F87171;
+  --warn-ink: #D5B181;
+  --warn-bg: rgb(213 177 129 / .08);
+  --warn-border: rgb(213 177 129 / .16);
+  --ext-yaml: #AEBBC8;
+  --ext-npz: #A7B4A9;
+  --ext-pdf: #C8B1AC;
+  --ext-json: #B6ADC4;
+  --ease-standard: cubic-bezier(.22, 1, .36, 1);
   --sans: Inter, system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
   font: 400 13px/1.38 var(--sans);
@@ -25,6 +43,7 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 * { box-sizing: border-box }
+html, body { overflow-x: clip }
 body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink) }
 main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0 }
 h1, h2, h3, p, figure, dl, dd { margin: 0 }
@@ -34,7 +53,7 @@ button, select { border: 1px solid transparent; background: transparent; cursor:
 button:disabled, select:disabled { color: var(--secondary); cursor: default }
 a { color: inherit; text-underline-offset: 3px }
 a:hover { color: var(--ink) }
-:focus-visible { outline: 1px solid var(--secondary); outline-offset: 2px }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px }
 .sr-only, .skip-link:not(:focus) { position: absolute; height: 1px; width: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 #announcement { position: fixed; inset: 0 auto auto 0 }
 .skip-link:focus { position: fixed; z-index: 10; top: 5px; left: 8px; padding: 6px 10px; background: var(--elevated) }
@@ -47,24 +66,25 @@ a:hover { color: var(--ink) }
 .command-bar nav { display: flex; align-items: stretch; padding: 3px; gap: 2px; border-radius: 7px; background: var(--canvas); border: 1px solid var(--divider) }
 .command-bar nav a { display: grid; place-items: center; min-height: 26px; padding-inline: 10px; border-radius: 5px; color: var(--secondary); font-size: 12px; font-weight: 500; text-decoration: none; white-space: nowrap }
 .command-bar nav a:hover { background: var(--elevated); color: var(--ink) }
-.command-bar nav [aria-current] { background: #1F232B; color: var(--ink); box-shadow: var(--specular) }
+.command-bar nav [aria-current] { background: var(--surface-active); color: var(--ink); box-shadow: var(--specular) }
 .command-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none }
 .command-controls select { max-width: min(22vw,220px) }
-.command-controls button { min-height: 28px; border: 1px solid rgb(255 255 255 / .12); border-radius: 6px; background: var(--control); box-shadow: var(--specular); white-space: nowrap; font-size: 12px }
+.command-controls button { min-height: 28px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--control); box-shadow: var(--specular); white-space: nowrap; font-size: 12px }
 .command-controls button:hover:not(:disabled) { border-color: var(--control-hover-edge); background: var(--hover) }
 .command-feedback { display: flex; align-items: center; gap: 3px; margin-left: auto; min-width: 0; color: var(--secondary); font-size: 11px }
 .command-feedback:not([hidden]) + .command-controls { margin-left: 0 }
 .command-feedback > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .command-feedback button { font-size: 15px; min-height: 20px; padding: 0 5px }
 .inline-error { color: var(--unfavourable) }
+select::picker-icon { display: none }
 .picker { position: relative; display: inline-flex; min-width: 0 }
 .picker::after { content: ""; position: absolute; right: 9px; top: 50%; transform: translateY(-68%) rotate(45deg); width: 5px; height: 5px; border: solid var(--secondary); border-width: 0 1px 1px 0; pointer-events: none }
-.picker select { appearance: none; width: 100%; min-width: 50px; height: 28px; padding: 2px 23px 2px 8px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--elevated); text-overflow: ellipsis; font-size: 12px; letter-spacing: -.01em }
-.picker select:hover:not(:disabled) { border-color: var(--control-hover-edge); background: #1F232B }
+.picker select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 50px; height: 28px; padding: 2px 24px 2px 8px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--elevated); text-overflow: ellipsis; font-size: 12px }
+.picker select:hover:not(:disabled) { border-color: var(--control-hover-edge); background: var(--surface-active) }
 .picker select:disabled { opacity: .7 }
 .picker option { background: var(--elevated); color: var(--ink) }
 .control { display: inline-flex; align-items: center; gap: 7px; min-width: 0 }
-.control label, .stations legend, .figure-actions label { color: var(--secondary); font-size: 12px; letter-spacing: -.01em; white-space: nowrap }
+.control label, .stations legend, .figure-actions label { color: var(--secondary); font-size: 12px; white-space: nowrap }
 .control select { max-width: 220px }
 .control select[data-control="caseIndex"] { width: auto; field-sizing: content; font-family: var(--mono) }
 .sub-toolbar { min-height: 40px; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 4px 14px; background: var(--pane); border-bottom: 1px solid var(--divider) }
@@ -75,7 +95,7 @@ a:hover { color: var(--ink) }
 .station label, .view-control .segments button { display: grid; place-items: center; min-height: 22px; padding: 0 8px; border: 0; border-radius: 4px; font: 400 11px/16px var(--mono); color: var(--secondary); cursor: pointer }
 .station label:hover, .view-control .segments button:hover { background: var(--elevated); color: var(--ink) }
 .station input:checked + label, .view-control .segments [aria-pressed="true"] { background: var(--thumb); color: var(--ink); box-shadow: var(--specular) }
-.station input:focus-visible + label { outline: 1px solid var(--secondary); outline-offset: 1px }
+.station input:focus-visible + label { outline: 2px solid var(--focus-ring); outline-offset: 1px }
 .view-control { display: flex; gap: 6px; align-items: center }
 .view-control > button { min-height: 28px; border: 1px solid var(--divider); border-radius: 6px; color: var(--secondary); font-size: 12px }
 .view-control > button:hover { background: var(--elevated); color: var(--ink) }
@@ -93,8 +113,8 @@ a:hover { color: var(--ink) }
 .data-table td.num, .data-table th.num { text-align: right; white-space: nowrap }
 .data-table .method-select { border: 0; background: transparent; min-height: 22px; padding: 0; display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 400 }
 .data-table tr[data-method-row] { height: 37px; cursor: pointer }
-.data-table tr[data-method-row]:not(.selected):hover { background: rgb(255 255 255 / .03) }
-.data-table tr.selected { background: rgb(255 255 255 / .065) }
+.data-table tr[data-method-row]:not(.selected):hover { background: var(--row-hover) }
+.data-table tr.selected { background: var(--row-selected) }
 .data-table tr.selected .method-select, .data-table tr.selected .metric-main { font-weight: 500 }
 .method-dot { width: 6px; height: 6px; flex: 0 0 6px; fill: none; stroke: var(--series-color); stroke-width: 1.5 }
 .method-select[aria-pressed="true"] .method-dot { fill: var(--series-color) }
@@ -103,9 +123,9 @@ a:hover { color: var(--ink) }
 .interval { color: var(--secondary); font-size: 11px; line-height: 14px; white-space: nowrap }
 .metric-cluster { display: inline-grid; grid-template-columns: max-content max-content 56px; align-items: center; gap: 8px; vertical-align: middle }
 .interval-track { display: block; width: 56px; height: 12px }
-.delta-pill { display: inline-block; min-width: 7ch; padding: 2px 5px; border-radius: 4px; background: rgb(255 255 255 / .05); color: var(--secondary); text-align: right }
-.delta-pill.favourable { background: rgb(74 222 128 / .11); color: var(--favourable) }
-.delta-pill.unfavourable { background: rgb(248 113 113 / .11); color: var(--unfavourable) }
+.delta-pill { display: inline-block; min-width: 7ch; padding: 2px 5px; border-radius: 4px; background: var(--pill-bg); color: var(--secondary); text-align: right }
+.delta-pill.favourable { background: var(--favourable-bg); color: var(--favourable) }
+.delta-pill.unfavourable { background: var(--unfavourable-bg); color: var(--unfavourable) }
 .table-context { padding: 7px 12px }
 .figure-header { min-height: 37px; padding-block: 3px }
 .figure-header h2 { font-size: 13px }
@@ -133,7 +153,19 @@ a:hover { color: var(--ink) }
 .figure-tooltip dt { color: var(--secondary) }
 .figure-tooltip dd { text-align: right; font-family: var(--mono) }
 .figure-caption { padding: 2px 12px 5px; min-height: 23px }
-.plot-unavailable { display: grid; place-items: center; aspect-ratio: var(--plot-ratio); margin-inline: 4px; color: var(--secondary); padding: 12px; text-align: center }
+.plot-unavailable { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: var(--plot-ratio); margin-inline: 4px; color: var(--secondary); padding: 16px; text-align: center }
+.plot-unavailable__msg { font-size: 12px; color: var(--secondary); max-width: 36ch }
+.phystta-hairline { display: flex; flex-direction: column; align-items: center; gap: 4px }
+.phystta-hairline-stage { width: min(192px, 56vw); aspect-ratio: 400 / 260; touch-action: pan-y }
+.phystta-hairline-stage svg { display: block; width: 100%; height: 100%; overflow: visible }
+.phystta-hairline-stage path { fill: var(--pane); stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
+.phystta-hairline-stage path.sil { stroke: var(--secondary); stroke-width: 1.4 }
+.phystta-hairline-stage path.lo { stroke: var(--control-edge); stroke-width: 1; fill: none }
+.phystta-hairline-stage path.hi { stroke: var(--accent-coral); stroke-width: 1.65 }
+.phystta-hairline-stage path.dash { fill: none; stroke: var(--control-edge); stroke-width: 1; stroke-dasharray: 3 3 }
+.phystta-hairline-stage circle.dot { fill: var(--accent-coral); stroke: none }
+.phystta-hairline-stage circle.dot.off { fill: var(--muted) }
+.phystta-hairline-read { font: 400 10.5px/14px var(--mono); color: var(--muted) }
 .status-bar { min-height: 24px; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 13px; padding: 2px 12px; border-top: 1px solid var(--divider); background: var(--canvas); color: var(--secondary); font-size: 10px }
 .status-bar #run-status { margin-right: auto }
 .shift-plate-layout { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 8px }
@@ -187,12 +219,12 @@ a:hover { color: var(--ink) }
 .reliability-disclosures .data-table { table-layout: fixed }
 .scope-list { color: var(--secondary); margin: 0 0 8px; padding-inline-start: 17px; max-width: 86ch; font-size: 12px }
 .experiment-composition { display: grid; flex: 1; gap: 8px; padding: 8px; grid-template-columns: 260px minmax(0,1fr); align-items: stretch }
-.catalogue { border-radius: 8px; border: 1px solid var(--divider); background: #0D0F12 }
+.catalogue { border-radius: 8px; border: 1px solid var(--divider); background: var(--catalogue-bg) }
 .run-list { display: grid; gap: 6px; padding: 8px; margin: 0; list-style: none }
-.run-entry { position: relative; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; text-align: left; width: 100%; padding: 7px 9px 7px 22px; border: 1px solid var(--divider); border-radius: 6px; background: var(--pane) }
+.run-entry { position: relative; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; text-align: left; width: 100%; padding: 8px 10px 8px 22px; border: 1px solid var(--divider); border-radius: 6px; background: var(--pane) }
 .run-entry:hover { background: var(--elevated); border-color: var(--control-hover-edge) }
-.run-entry[aria-current="true"] { background: #1A1E25; box-shadow: var(--specular); border-color: var(--control-edge) }
-.run-entry[aria-current="true"]::before { content: ""; position: absolute; top: 13px; left: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--secondary) }
+.run-entry[aria-current="true"] { background: var(--entry-active); box-shadow: var(--specular); border-color: var(--control-edge) }
+.run-entry[aria-current="true"]::before { content: ""; position: absolute; top: 14px; left: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-coral) }
 .run-entry > span { color: var(--secondary); font-size: 11px }
 .run-entry > span:first-child { color: var(--ink); font-weight: 500; font-size: 13px }
 .record { display: grid; align-content: start; gap: 8px; min-width: 0 }
@@ -204,7 +236,7 @@ a:hover { color: var(--ink) }
 .properties dd { min-width: 0; overflow-wrap: anywhere; font-size: 12px }
 .key-diff .properties { padding-top: 1px }
 .comparison-status { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 1px 7px; border: 1px solid var(--divider); border-radius: 5px; background: var(--elevated); color: var(--secondary); font-size: 11px; font-weight: 500 }
-.comparison-status.incompatible { color: #D5B181; background: rgb(213 177 129 / .08); border-color: rgb(213 177 129 / .16) }
+.comparison-status.incompatible { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-border) }
 .identifier { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; white-space: nowrap; max-width: 100%; font: 400 11px/16px var(--mono) }
 .identifier button { min-height: 20px; padding: 1px 5px; border: 1px solid var(--divider); border-radius: 4px; background: var(--elevated); font: 500 11px/16px var(--sans) }
 .identifier button:hover { border-color: var(--control-hover-edge); background: var(--hover) }
@@ -216,19 +248,22 @@ a:hover { color: var(--ink) }
 .artifact-links a { display: block; padding: 3px 6px; border: 1px solid var(--divider); border-radius: 6px; background: var(--elevated); color: var(--ink); text-decoration: none }
 .artifact-links a:is(:hover,:focus-visible) { border-color: var(--control-hover-edge); background: var(--hover) }
 .artifact-links [data-extension] { color: var(--secondary) }
-.artifact-links [data-extension=".yaml"] { color: #AEBBC8 }
-.artifact-links [data-extension=".npz"] { color: #A7B4A9 }
-.artifact-links [data-extension=".pdf"] { color: #C8B1AC }
-.artifact-links [data-extension=".json"] { color: #B6ADC4 }
+.artifact-links [data-extension=".yaml"] { color: var(--ext-yaml) }
+.artifact-links [data-extension=".npz"] { color: var(--ext-npz) }
+.artifact-links [data-extension=".pdf"] { color: var(--ext-pdf) }
+.artifact-links [data-extension=".json"] { color: var(--ext-json) }
 .inline-status { color: var(--secondary); padding: 7px 12px }
 #copy-dialog { width: min(540px,calc(100% - 24px)); padding: 13px; color: var(--ink); background: var(--elevated); border: 1px solid var(--control-edge); border-radius: 8px; box-shadow: var(--popover-shadow) }
 #copy-dialog form { display: grid; grid-template-columns: 1fr max-content; gap: 8px }
 #copy-dialog label { grid-column: 1/-1 }
 #copy-dialog input { min-width: 0; border: 1px solid var(--control-edge); border-radius: 6px; padding: 4px }
 @media (prefers-reduced-motion: no-preference) {
-  .command-bar nav a, .picker select, .station label, .view-control button, .run-entry, .artifact-links a { transition: background-color 110ms, border-color 110ms, color 110ms }
-  .figure-tooltip { transition: opacity 90ms }
+  .command-bar nav a, .picker select, .station label, .view-control button, .run-entry, .artifact-links a, .data-table tr[data-method-row] { transition: background-color 120ms var(--ease-standard), border-color 120ms var(--ease-standard), color 120ms var(--ease-standard) }
+  .figure-tooltip { transition: opacity 100ms var(--ease-standard) }
   @starting-style { .figure-tooltip { opacity: 0 } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important }
 }
 @media (min-width: 761px) {
   body { height: 100dvh; overflow: hidden }
@@ -249,11 +284,14 @@ a:hover { color: var(--ink) }
   .representations-composition { grid-template-columns: minmax(0,1fr) }
 }
 @media (max-width: 760px) {
-  .command-bar { height: auto; flex-wrap: wrap; padding-block: 5px }
-  .command-bar nav { order: 4; width: 100%; min-height: 32px; overflow-x: auto }
+  .command-bar { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px }
+  .command-bar nav { order: 4; width: 100%; min-height: 34px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity }
+  .command-bar nav::-webkit-scrollbar { display: none }
+  .command-bar nav a { flex: 0 0 auto; scroll-snap-align: start }
   .command-feedback { order: 5; width: 100% }
-  .command-controls select { max-width: 37vw }
-  .sub-toolbar { gap: 4px 10px }
+  .command-controls { flex: 1 1 auto; justify-content: flex-end; min-width: 0 }
+  .command-controls select { max-width: min(52vw, 200px) }
+  .sub-toolbar { gap: 6px 10px; padding: 8px 12px }
   .shift-plate-layout, .reliability-composition, .aggregate-layout, .experiment-composition, .run-details { grid-template-columns: minmax(0,1fr) }
   .aggregate-layout .transform { border-inline-start: 0; border-top: 1px solid var(--divider) }
   .image-stage { grid-template-columns: repeat(2,minmax(0,1fr)) }
