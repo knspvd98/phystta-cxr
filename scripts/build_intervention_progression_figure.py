@@ -39,6 +39,13 @@ def _wrap_label(name: str) -> str:
     return replacements.get(name, name)
 
 
+def _pick_float(row: dict[str, Any], keys: tuple[str, ...], source: Path) -> float:
+    for key in keys:
+        if key in row and row[key] not in (None, ""):
+            return float(row[key])
+    raise ValueError(f"Row missing any of {keys} in {source}: {row}")
+
+
 def load_intervention_series(path: Path) -> tuple[list[str], list[float], list[float], list[str]]:
     """Load intervention progression metrics from a CSV or JSON artifact."""
     resolved = Path(path)
@@ -66,12 +73,19 @@ def load_intervention_series(path: Path) -> tuple[list[str], list[float], list[f
     ece: list[float] = []
     roles: list[str] = []
     for row in rows:
-        name = str(row.get("intervention_family") or row.get("intervention") or row.get("name") or "").strip()
+        name = str(
+            row.get("intervention_family")
+            or row.get("intervention")
+            or row.get("eraser_variant")
+            or row.get("method")
+            or row.get("name")
+            or ""
+        ).strip()
         if not name:
-            raise ValueError(f"Row missing intervention_family column in {resolved}: {row}")
+            raise ValueError(f"Row missing intervention_family/method column in {resolved}: {row}")
         labels.append(_wrap_label(name))
-        expected_harm.append(float(row["expected_harm"]))
-        ece.append(float(row["ece"]))
+        expected_harm.append(_pick_float(row, ("expected_harm", "mean_expected_harm"), resolved))
+        ece.append(_pick_float(row, ("ece", "macro_ece", "ece_macro"), resolved))
         roles.append(str(row.get("role") or "ablation").strip().lower())
     return labels, expected_harm, ece, roles
 

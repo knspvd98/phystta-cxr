@@ -37,6 +37,13 @@ def _format_shift_label(label: str) -> str:
     return replacements.get(label, label)
 
 
+def _pick_float(row: dict[str, Any], keys: tuple[str, ...], source: Path) -> float:
+    for key in keys:
+        if key in row and row[key] not in (None, ""):
+            return float(row[key])
+    raise ValueError(f"Row missing any of {keys} in {source}: {row}")
+
+
 def load_shift_series(path: Path) -> tuple[list[str], list[float], list[float]]:
     """Load shift-family AUROC and expected-harm series from a CSV or JSON artifact."""
     resolved = Path(path)
@@ -63,12 +70,14 @@ def load_shift_series(path: Path) -> tuple[list[str], list[float], list[float]]:
     auroc: list[float] = []
     expected_harm: list[float] = []
     for row in rows:
-        label = str(row.get("shift_family") or row.get("shift") or row.get("name") or "").strip()
+        label = str(
+            row.get("shift_family") or row.get("shift_type") or row.get("shift") or row.get("name") or ""
+        ).strip()
         if not label:
-            raise ValueError(f"Row missing shift_family column in {resolved}: {row}")
+            raise ValueError(f"Row missing shift_family/shift_type/shift column in {resolved}: {row}")
         labels.append(_format_shift_label(label))
-        auroc.append(float(row["auroc"]))
-        expected_harm.append(float(row["expected_harm"]))
+        auroc.append(_pick_float(row, ("auroc", "auroc_macro", "macro_auroc"), resolved))
+        expected_harm.append(_pick_float(row, ("expected_harm", "mean_expected_harm"), resolved))
     return labels, auroc, expected_harm
 
 

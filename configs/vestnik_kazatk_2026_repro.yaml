@@ -73,6 +73,93 @@ model:
       image_size: 224
       mean: [0.48145466, 0.4578275, 0.40821073]
       std: [0.26862954, 0.26130258, 0.27577711]
+  encoder_profiles:
+    - name: baseline_cnn_resnet50
+      encoder:
+        encoder_source: baseline_cnn
+        architecture: resnet50
+        pretrained: false
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/resnet50.pt
+        head_attr: head
+        input_adapter: {repeat_to_3: false, image_size: 224, mean: [0.5], std: [0.5]}
+    - name: baseline_cnn
+      encoder:
+        encoder_source: baseline_cnn
+        architecture: densenet121
+        pretrained: false
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/densenet121.pt
+        head_attr: head
+        input_adapter: {repeat_to_3: false, image_size: 224, mean: [0.5], std: [0.5]}
+    - name: hf_vit
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: google/vit-base-patch16-224-in21k
+        revision: b4569560a39a0f1af58e3ddaf17facf20ab919b0
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/vit_base_head.pt
+        input_adapter: {repeat_to_3: true, image_size: 224, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5]}
+    - name: hf_vit_large
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: google/vit-large-patch16-224-in21k
+        revision: 9f4f4e29d2396a3d9dbe4f0b4bba6d5ab6f2df8d
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/vit_large_head.pt
+        input_adapter: {repeat_to_3: true, image_size: 224, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5]}
+    - name: hf_clip_or_vit
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: openai/clip-vit-base-patch32
+        revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_base_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: hf_clip_large_patch14
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: openai/clip-vit-large-patch14
+        revision: 63adf8b4d69b442420ca84d3f8f56f4a4dc76e36
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_large_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: biomedclip_openclip
+      encoder:
+        encoder_source: openclip
+        architecture: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
+        model_id: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/biomedclip.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/biomedclip_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: eva_x_local
+      encoder:
+        encoder_source: eva_x
+        architecture: eva02_base_patch14_224
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/eva_x_base.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/eva_x_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.485, 0.456, 0.406]
+          std: [0.229, 0.224, 0.225]
+    - name: chexfound_local
+      encoder:
+        encoder_source: chexfound
+        architecture: vit_large_patch14_dinov2.lvd142m
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/chexfound.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/chexfound_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.485, 0.456, 0.406]
+          std: [0.229, 0.224, 0.225]
 
 intervention:
   shift_types:

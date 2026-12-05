@@ -48,13 +48,25 @@ def test_unified_vestnik_kazatk_repro_config_validates() -> None:
     assert set(cfg.intervention.shift_types) >= {"heel", "scatter", "exposure", "poisson", "motion_blur", "mixed"}
     assert cfg.eraser.task_preserve == "head_subspace_soft"
     assert cfg.safety_policy.policy_variant == "expected_risk_v2"
+    profile_names = {p.name for p in cfg.model.encoder_profiles}
+    assert profile_names == {
+        "baseline_cnn_resnet50",
+        "baseline_cnn",
+        "hf_vit",
+        "hf_vit_large",
+        "hf_clip_or_vit",
+        "hf_clip_large_patch14",
+        "biomedclip_openclip",
+        "eva_x_local",
+        "chexfound_local",
+    }
 
 
 def test_figure_scripts_require_input_or_snapshot_and_render_dynamic_data(tmp_path: Path) -> None:
-    # 1. Reliability shift figure from custom dynamic CSV (non-paper values)
+    # 1. Reliability shift figure from custom dynamic CSV using native pipeline column aliases
     shift_csv = tmp_path / "custom_shifts.csv"
     shift_csv.write_text(
-        "shift_family,auroc,expected_harm\n"
+        "shift_type,auroc_macro,mean_expected_harm\n"
         "Clean,0.910,0.050\n"
         "Heel-like,0.880,0.065\n"
         "Scatter-like,0.840,0.088\n"
@@ -103,15 +115,15 @@ def test_figure_scripts_require_input_or_snapshot_and_render_dynamic_data(tmp_pa
     )
     assert (out_interv / "intervention_progression.png").exists()
 
-    # 3. Policy harm-coverage figure from custom dynamic JSON
+    # 3. Policy harm-coverage figure from custom dynamic JSON using native pipeline aliases
     policy_json = tmp_path / "custom_policy.json"
     policy_json.write_text(
         json.dumps(
             [
-                {"policy_line": "Static inference", "coverage": 0.90, "expected_harm": 0.140, "role": "static"},
-                {"policy_line": "Legacy selective rule", "coverage": 0.70, "expected_harm": 0.120, "role": "sequence"},
-                {"policy_line": "Expected-harm-aware line", "coverage": 0.85, "expected_harm": 0.092, "role": "final"},
-                {"policy_line": "Oracle-like upper bound", "coverage": 0.86, "expected_harm": 0.089, "role": "oracle"},
+                {"policy_variant": "Static inference", "coverage_realized": 0.90, "expected_harm": 0.140, "role": "static"},
+                {"policy_variant": "Legacy selective rule", "coverage_realized": 0.70, "expected_harm": 0.120, "role": "sequence"},
+                {"policy_variant": "Expected-harm-aware line", "coverage_realized": 0.85, "expected_harm": 0.092, "role": "final"},
+                {"policy_variant": "Oracle-like upper bound", "coverage_realized": 0.86, "expected_harm": 0.089, "role": "oracle"},
             ]
         ),
         encoding="utf-8",

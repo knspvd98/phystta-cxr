@@ -27,6 +27,13 @@ EDGE_COLOR = "#202020"
 LABEL_BOX = {"boxstyle": "round,pad=0.15", "facecolor": "white", "edgecolor": "none", "alpha": 0.92}
 
 
+def _pick_float(row: dict[str, Any], keys: tuple[str, ...], source: Path) -> float:
+    for key in keys:
+        if key in row and row[key] not in (None, ""):
+            return float(row[key])
+    raise ValueError(f"Row missing any of {keys} in {source}: {row}")
+
+
 def load_policy_outcomes(path: Path) -> list[dict[str, Any]]:
     """Load policy coverage and expected-harm rows from a CSV or JSON artifact."""
     resolved = Path(path)
@@ -51,9 +58,16 @@ def load_policy_outcomes(path: Path) -> list[dict[str, Any]]:
 
     parsed: list[dict[str, Any]] = []
     for row in rows:
-        name = str(row.get("policy_line") or row.get("policy") or row.get("name") or "").strip()
+        name = str(
+            row.get("policy_line")
+            or row.get("policy_variant")
+            or row.get("policy")
+            or row.get("decision")
+            or row.get("name")
+            or ""
+        ).strip()
         if not name:
-            raise ValueError(f"Row missing policy_line column in {resolved}: {row}")
+            raise ValueError(f"Row missing policy_line/policy_variant/policy column in {resolved}: {row}")
         role = str(row.get("role") or "").strip().lower()
         if not role:
             lower = name.lower()
@@ -68,8 +82,8 @@ def load_policy_outcomes(path: Path) -> list[dict[str, Any]]:
         parsed.append(
             {
                 "name": name,
-                "coverage": float(row["coverage"]),
-                "expected_harm": float(row["expected_harm"]),
+                "coverage": _pick_float(row, ("coverage", "coverage_realized"), resolved),
+                "expected_harm": _pick_float(row, ("expected_harm", "mean_expected_harm"), resolved),
                 "role": role,
             }
         )
