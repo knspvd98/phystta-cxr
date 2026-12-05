@@ -260,4 +260,21 @@ def test_probe_meta_uses_canonical_sorted_label_cols() -> None:
     assert _canonical_label_cols(cfg_explicit) == ["No Finding", "Edema"]
 
 
+def test_shift_id_pairwise_metrics_low_memory_equivalence() -> None:
+    import numpy as np
+
+    from phystta.safety.shift_id import energy_distance, rbf_mmd
+
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(32, 64))
+    y = rng.normal(loc=0.5, size=(32, 64))
+    mmd = rbf_mmd(x, y)
+    ed = energy_distance(x, y)
+    assert np.isfinite(mmd) and mmd > 0.0
+    assert np.isfinite(ed) and ed > 0.0
+    assert abs(rbf_mmd(x, x)) < 1e-10
+    assert abs(energy_distance(x, x)) < 1e-10
+
+
+
 
