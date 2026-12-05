@@ -75,43 +75,47 @@ families:
     wave: 2
     comparison_bucket: cxr_foundation
     encoder_source: eva_x
+    architecture: eva02_base_patch14_224
     runtime_mode: classifier
     head_policy: train_new_head
     requires_new_head: true
     requires_classifier_head: true
     requires_local_encoder_path: true
-    eligible_for_intervention_mainline: false
-    eligible_for_shift_benchmark: false
-    blocked_reason: local weight contract not yet materialized for EVA-X.
+    eligible_for_intervention_mainline: true
+    eligible_for_shift_benchmark: true
+    blocked_reason: requires locally staged EVA-X state_dict or nn.Module checkpoint at model.encoder.encoder_path.
 
   chexfound_local:
     enabled: false
     wave: 2
     comparison_bucket: cxr_foundation
     encoder_source: chexfound
+    architecture: vit_large_patch14_dinov2.lvd142m
     runtime_mode: classifier
     head_policy: train_new_head
     requires_new_head: true
     requires_classifier_head: true
     requires_local_encoder_path: true
-    eligible_for_intervention_mainline: false
-    eligible_for_shift_benchmark: false
-    blocked_reason: local weight contract not yet materialized for CheXFound.
+    eligible_for_intervention_mainline: true
+    eligible_for_shift_benchmark: true
+    blocked_reason: requires locally staged CheXFound state_dict or nn.Module checkpoint at model.encoder.encoder_path.
 
   biomedclip_openclip:
     enabled: false
     wave: 2
     comparison_bucket: biomedical_contrastive
     encoder_source: openclip
+    architecture: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
+    model_id: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
     runtime_mode: classifier
     head_policy: train_new_head
     requires_new_head: true
     requires_classifier_head: true
     requires_local_encoder_path: false
     requires_prebootstrap_contract: true
-    eligible_for_intervention_mainline: false
-    eligible_for_shift_benchmark: false
-    blocked_reason: exact offline openclip bootstrap contract not yet pinned.
+    eligible_for_intervention_mainline: true
+    eligible_for_shift_benchmark: true
+    blocked_reason: requires staged OpenCLIP BiomedCLIP weights or runtime.allow_download=true.
 
   llava_rad_sidecar:
     enabled: false

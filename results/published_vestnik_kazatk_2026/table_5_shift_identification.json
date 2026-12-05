@@ -1,0 +1,10 @@
+{
+  "provenance": "published_paper_snapshot",
+  "doi": "10.52167/1609-1817-2026-144-3-300-312",
+  "shift_family_auroc": 0.901,
+  "mixed_versus_clean_auroc": 0.942,
+  "macro_f1_across_technical_families": 0.742,
+  "confidence_ece": 0.028,
+  "brier_score": 0.148,
+  "harm_delta_from_shift_aware_routing": -0.011
+}
