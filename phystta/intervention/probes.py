@@ -472,6 +472,12 @@ def load_probes(path: str) -> Dict[str, torch.Tensor]:
     return payload["probes"]
 
 
+def _canonical_label_cols(cfg) -> List[str]:
+    if getattr(cfg.data, "label_cols", None):
+        return list(cfg.data.label_cols)
+    return sorted({c for src in (cfg.data.sources or []) for c in (src.label_cols or [])})
+
+
 def build_meta(cfg, split: str, shift_type: str, intensity_grid: List[float], encoder_name: str, count: int, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     meta = {
         "dataset": ",".join(cfg.data.train_sources or []),
@@ -484,7 +490,7 @@ def build_meta(cfg, split: str, shift_type: str, intensity_grid: List[float], en
         "code_hash": hash_code(Path(__file__).resolve().parents[1]),
         "git_hash": _git_hash(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "label_cols": ",".join(cfg.data.sources[0].label_cols) if cfg.data.sources else "",
+        "label_cols": ",".join(_canonical_label_cols(cfg)),
     }
     if extra:
         meta.update(extra)

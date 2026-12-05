@@ -13,6 +13,7 @@ import torch.nn as nn
 
 from phystta.config.loader import load_config
 from phystta.data import DataEngine
+from phystta.metrics.roc import auprc_per_class, auroc_per_class, macro_average
 from phystta.models import EncoderFactory, build_head_meta
 from phystta.utils import (
     set_global_seed,
@@ -28,6 +29,9 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch_size", type=int, default=None)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--weight_decay", type=float, default=1e-4)
+    parser.add_argument("--pos_weight", choices=("none", "balanced"), default="balanced")
     parser.add_argument("--out_head", required=True)
     parser.add_argument("--out_meta", required=True)
     parser.add_argument("--seed", type=int, default=None)
@@ -92,10 +96,15 @@ def main() -> None:
     amp_enabled = bool(
         str(device).startswith("cuda") and getattr(cfg.train, "mixed_precision", False)
     )
+    amp_dtype = (
+        torch.bfloat16
+        if (amp_enabled and torch.cuda.is_bf16_supported())
+        else torch.float16
+    )
 
     def amp_ctx():
         if amp_enabled:
-            return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+            return torch.autocast(device_type="cuda", dtype=amp_dtype)
         return nullcontext()
 
     log(f"preprocess_signature={preprocess_signature(cfg)}")
@@ -113,19 +122,35 @@ def main() -> None:
     feat_dim = z_preview.shape[1]
 
     head = nn.Linear(feat_dim, cfg.model.num_classes).to(device)
-    opt = torch.optim.Adam(head.parameters(), lr=1e-3)
+    opt = torch.optim.AdamW(head.parameters(), lr=float(args.lr), weight_decay=float(args.weight_decay))
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(int(args.epochs), 1))
+
+    pos_weight_tensor = None
+    if args.pos_weight == "balanced" and label_cols:
+        label_mat = train_df[label_cols].to_numpy(dtype=np.float32)
+        pos_counts = np.sum(label_mat == 1.0, axis=0)
+        neg_counts = np.sum(label_mat == 0.0, axis=0)
+        weights = np.where(pos_counts > 0, np.clip(neg_counts / np.maximum(pos_counts, 1.0), 1.0, 10.0), 1.0)
+        pos_weight_tensor = torch.tensor(weights, dtype=torch.float32, device=device)
 
     def compute_loss(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        valid_mask = torch.isfinite(y) & (y >= 0)
+        safe_y = torch.where(valid_mask, y.float(), torch.zeros_like(y.float()))
         loss_map = nn.functional.binary_cross_entropy_with_logits(
-            logits.float(), y.float(), reduction="none"
+            logits.float(),
+            safe_y,
+            pos_weight=pos_weight_tensor,
+            reduction="none",
         )
-        mask = (y >= 0).float()
+        mask = valid_mask.float()
         denom = mask.sum().clamp_min(1.0)
         return (loss_map * mask).sum() / denom
 
-    def step(loader, train: bool, epoch_idx: int) -> float:
+    def step(loader, train: bool, epoch_idx: int) -> dict[str, float]:
         head.train() if train else head.eval()
         losses = []
+        val_probs_all = []
+        val_labels_all = []
         total_samples = 0
         n_batches = len(loader)
         start = time.time()
@@ -137,19 +162,20 @@ def main() -> None:
             with torch.no_grad():
                 with amp_ctx():
                     z = encoder.encode(x)
+            z = z.float()
 
             if train:
                 opt.zero_grad(set_to_none=True)
-                with amp_ctx():
-                    logits = head(z)
+                logits = head(z)
                 loss = compute_loss(logits, y)
                 loss.backward()
                 opt.step()
             else:
                 with torch.no_grad():
-                    with amp_ctx():
-                        logits = head(z)
+                    logits = head(z)
                     loss = compute_loss(logits, y)
+                    val_probs_all.append(torch.sigmoid(logits).cpu().numpy())
+                    val_labels_all.append(y.float().cpu().numpy())
 
             losses.append(float(loss.item()))
             total_samples += int(x.shape[0])
@@ -168,13 +194,43 @@ def main() -> None:
                     f"eta_sec={eta_sec:.1f}"
                 )
 
-        return float(np.mean(losses) if losses else 0.0)
+        metrics = {"loss": float(np.mean(losses) if losses else 0.0)}
+        if not train and val_probs_all:
+            probs_np = np.concatenate(val_probs_all, axis=0)
+            labels_np = np.concatenate(val_labels_all, axis=0)
+            metrics["auroc_macro"] = float(macro_average(auroc_per_class(labels_np, probs_np)))
+            metrics["auprc_macro"] = float(macro_average(auprc_per_class(labels_np, probs_np)))
+        return metrics
+
+    best_score = float("-inf")
+    best_val_loss = float("inf")
+    best_state = {k: v.detach().cpu().clone() for k, v in head.state_dict().items()}
+    best_val_auroc = float("nan")
+    best_val_auprc = float("nan")
 
     for epoch in range(args.epochs):
         tr = step(train_loader, True, epoch)
         va = step(val_loader, False, epoch)
-        log(f"epoch {epoch+1}/{args.epochs} train_loss={tr:.4f} val_loss={va:.4f}")
+        scheduler.step()
+        val_auroc = va.get("auroc_macro", float("nan"))
+        val_auprc = va.get("auprc_macro", float("nan"))
+        log(
+            f"epoch {epoch+1}/{args.epochs} train_loss={tr['loss']:.4f} val_loss={va['loss']:.4f} "
+            f"val_auroc_macro={val_auroc:.4f} val_auprc_macro={val_auprc:.4f}"
+        )
+        improved = (
+            (np.isfinite(val_auroc) and val_auroc > best_score)
+            or (not np.isfinite(val_auroc) and va["loss"] < best_val_loss)
+        )
+        if improved:
+            if np.isfinite(val_auroc):
+                best_score = val_auroc
+            best_val_loss = va["loss"]
+            best_val_auroc = val_auroc
+            best_val_auprc = val_auprc
+            best_state = {k: v.detach().cpu().clone() for k, v in head.state_dict().items()}
 
+    head.load_state_dict(best_state)
     torch.save(head, args.out_head)
     meta = build_head_meta(
         enc_cfg=enc_cfg,
@@ -187,6 +243,11 @@ def main() -> None:
     )
     meta["dataset"] = cfg.data.train_sources
     meta["preprocess_signature"] = preprocess_signature(cfg)
+    meta["n_train_samples"] = int(len(train_df))
+    meta["n_val_samples"] = int(len(val_df))
+    meta["best_val_loss"] = float(best_val_loss)
+    meta["best_val_auroc_macro"] = None if not np.isfinite(best_val_auroc) else float(best_val_auroc)
+    meta["best_val_auprc_macro"] = None if not np.isfinite(best_val_auprc) else float(best_val_auprc)
     Path(args.out_meta).write_text(json.dumps(meta, indent=2))
     log(f"Saved head to {args.out_head}")
     log(f"Saved head meta to {args.out_meta}")

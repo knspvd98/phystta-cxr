@@ -1,0 +1,10 @@
+model_family,internal_auroc,internal_auprc,ece,risk_at_08_coverage,expected_harm,chexpert_auroc,repo_weight_contract
+ResNet50,0.781,0.611,0.046,0.176,0.133,0.748,baseline_cnn_local_or_torchvision
+DenseNet121,0.793,0.626,0.041,0.164,0.124,0.761,baseline_cnn_local_or_torchvision
+ViT-base,0.808,0.648,0.035,0.150,0.110,0.775,hf_clip_or_vit_pinned
+ViT-large,0.819,0.663,0.032,0.142,0.104,0.784,hf_clip_or_vit_pinned
+CLIP-base,0.830,0.689,0.026,0.124,0.091,0.812,hf_clip_or_vit_pinned
+CLIP-large,0.841,0.704,0.022,0.116,0.084,0.820,hf_clip_or_vit_pinned
+Biomedical contrastive encoder,0.838,0.699,0.023,0.119,0.086,0.818,openclip_requires_staged_weights
+EVA-X,0.848,0.715,0.021,0.111,0.080,0.826,eva_x_requires_local_checkpoint
+CheXFound,0.845,0.711,0.021,0.113,0.081,0.824,chexfound_requires_local_checkpoint

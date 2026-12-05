@@ -53,6 +53,54 @@ def _require_hf_local_snapshot(model_id: str, revision: Optional[str]) -> str:
         ) from e
 
 
+def _extract_checkpoint_state_dict(obj) -> Optional[dict]:
+    """Unwrap standard PyTorch foundation-model checkpoint layouts into a tensor state_dict."""
+    if not isinstance(obj, dict):
+        return None
+    for key in ("state_dict", "model", "teacher", "encoder", "student", "visual"):
+        inner = obj.get(key)
+        if isinstance(inner, dict) and inner and all(isinstance(v, torch.Tensor) for v in inner.values()):
+            return inner
+    if obj and all(isinstance(v, torch.Tensor) for v in obj.values()):
+        return obj
+    return None
+
+
+def _normalize_state_dict_keys(state_dict: dict) -> dict:
+    prefixes = ("module.", "backbone.", "encoder.", "visual.", "model.")
+    cleaned = {}
+    for key, value in state_dict.items():
+        new_key = str(key)
+        for prefix in prefixes:
+            if new_key.startswith(prefix):
+                new_key = new_key[len(prefix) :]
+        cleaned[new_key] = value
+    return cleaned
+
+
+def _unwrap_feature_tensor(feats) -> torch.Tensor:
+    if isinstance(feats, torch.Tensor):
+        return feats
+    for attr in ("image_embeds", "pooler_output"):
+        val = getattr(feats, attr, None)
+        if isinstance(val, torch.Tensor):
+            return val
+    last_hidden = getattr(feats, "last_hidden_state", None)
+    if isinstance(last_hidden, torch.Tensor):
+        return last_hidden[:, 0] if last_hidden.dim() == 3 else last_hidden
+    if isinstance(feats, (tuple, list)):
+        for item in feats:
+            if isinstance(item, torch.Tensor):
+                return item
+    raise TypeError(f"Unsupported encoder output type: {type(feats).__name__}")
+
+
+_FOUNDATION_DEFAULT_TIMM_ARCH = {
+    "eva_x": "eva02_base_patch14_224",
+    "chexfound": "vit_large_patch14_dinov2.lvd142m",
+}
+
+
 class EncoderWrapper(nn.Module):
     def __init__(self, model: nn.Module, input_adapter=None, mode: str = "default"):
         super().__init__()
@@ -76,17 +124,14 @@ class EncoderWrapper(nn.Module):
         elif hasattr(self.model, "encode_image"):
             feats = self.model.encode_image(x)
         elif hasattr(self.model, "vision_model"):
-            out = self.model.vision_model(pixel_values=x)
-            if hasattr(out, "pooler_output") and out.pooler_output is not None:
-                feats = out.pooler_output
-            else:
-                feats = out.last_hidden_state[:, 0]
+            feats = self.model.vision_model(pixel_values=x)
         elif hasattr(self.model, "encoder"):
             feats = self.model.encoder(x)
         elif hasattr(self.model, "backbone"):
             feats = self.model.backbone(x)
         else:
             raise RuntimeError("EncoderWrapper could not find feature extractor. Tried: forward_features, forward_with_features, encoder, backbone.")
+        feats = _unwrap_feature_tensor(feats)
         if feats.dim() > 2:
             feats = torch.flatten(feats, 1)
         if self._dim is None:
@@ -298,32 +343,61 @@ class EncoderFactory:
                 import open_clip
             except Exception as e:
                 raise RuntimeError("open_clip_torch is required for encoder_source=openclip.") from e
-            model_name = enc_cfg.architecture or "ViT-B-32"
+            model_name = enc_cfg.architecture or enc_cfg.model_id or "ViT-B-32"
             if not cfg.runtime.allow_download and enc_cfg.encoder_path is None and enc_cfg.pretrained is not False:
                 raise RuntimeError(
                     "openclip download is disabled (runtime.allow_download=false). "
                     "Set encoder.pretrained=false or provide encoder.encoder_path."
                 )
-            if enc_cfg.pretrained is False and enc_cfg.encoder_path is None:
-                model = open_clip.create_model(model_name=model_name, pretrained=None, device="cpu")
-            else:
-                pretrained_ref = str(enc_cfg.encoder_path) if enc_cfg.encoder_path is not None else (enc_cfg.model_id or "openai")
-                model, _, _ = open_clip.create_model_and_transforms(
-                    model_name=model_name,
-                    pretrained=pretrained_ref,
-                    device="cpu",
-                )
+            with _hf_offline_env(enabled=not cfg.runtime.allow_download):
+                if enc_cfg.pretrained is False and enc_cfg.encoder_path is None:
+                    model = open_clip.create_model(model_name=model_name, pretrained=None, device="cpu")
+                elif str(model_name).startswith("hf-hub:") and enc_cfg.encoder_path is None:
+                    model, _, _ = open_clip.create_model_and_transforms(model_name=str(model_name), device="cpu")
+                else:
+                    pretrained_ref = (
+                        str(enc_cfg.encoder_path)
+                        if enc_cfg.encoder_path is not None
+                        else (enc_cfg.model_id or "openai")
+                    )
+                    model, _, _ = open_clip.create_model_and_transforms(
+                        model_name=str(model_name),
+                        pretrained=pretrained_ref,
+                        device="cpu",
+                    )
             return EncoderWrapper(model, input_adapter=adapter)
         if source in {"eva_x", "chexfound", "llava_rad_encoder"}:
             path = enc_cfg.encoder_path
             if path is None or not Path(path).exists():
-                raise RuntimeError(f"{source} requires local encoder_path to weights. Provide model.encoder.encoder_path or use baseline_cnn.")
+                raise RuntimeError(
+                    f"{source} requires local encoder_path to weights. "
+                    "Provide model.encoder.encoder_path or use baseline_cnn."
+                )
             obj = load_torch_artifact(path, map_location="cpu")
             if isinstance(obj, nn.Module):
                 return EncoderWrapper(obj, input_adapter=adapter)
             if isinstance(obj, dict) and "model" in obj and isinstance(obj["model"], nn.Module):
                 return EncoderWrapper(obj["model"], input_adapter=adapter)
-            raise RuntimeError(f"Unsupported encoder checkpoint format for {source}. Provide a torch nn.Module or a dict with 'model'.")
+            state_dict = _extract_checkpoint_state_dict(obj)
+            if state_dict is not None:
+                arch = enc_cfg.architecture or _FOUNDATION_DEFAULT_TIMM_ARCH.get(source)
+                if not arch:
+                    raise RuntimeError(
+                        f"{source} state_dict checkpoint requires model.encoder.architecture (timm model name)."
+                    )
+                try:
+                    import timm
+                except Exception as e:
+                    raise RuntimeError(
+                        f"timm is required to instantiate {source} state_dict checkpoints (architecture={arch})."
+                    ) from e
+                model = timm.create_model(str(arch), pretrained=False, num_classes=0)
+                model.load_state_dict(_normalize_state_dict_keys(state_dict), strict=False)
+                return EncoderWrapper(model, input_adapter=adapter)
+            raise RuntimeError(
+                f"Unsupported encoder checkpoint format for {source}. "
+                "Provide a torch nn.Module, a dict with 'model', or a state_dict with model.encoder.architecture."
+            )
         raise RuntimeError(f"Unknown encoder source {source}. Use baseline_cnn, timm_vit, or hf_clip_or_vit.")
 
 

@@ -1,0 +1,17 @@
+{
+  "provenance": "published_paper_snapshot",
+  "citation": "Dias Konyspayev, Batyrkhan Kuzenbayev, Nurlybay Abatov, and Dinara Alippayeva. Reliability and Decision Support of Artificial Intelligence in Chest Radiography under Technical Image Shifts. Vestnik KazATK, vol. 144, no. 3, pp. 300-312, 2026.",
+  "doi": "10.52167/1609-1817-2026-144-3-300-312",
+  "internal_dataset": "MIMIC-CXR / MIMIC-CXR-JPG (14-label aligned head)",
+  "external_datasets": ["CheXpert", "NIH ChestXray14", "VinDr-CXR (breadth)"],
+  "selected_mainline": "CLIP-like encoder with soft task-preserving recovery",
+  "reproduction_note": "These files store machine-readable snapshots of the published Vestnik KazATK tables. Re-running from raw radiographs requires credentialed MIMIC-CXR-JPG, CheXpert, NIH ChestXray14, and VinDr-CXR datasets plus staged encoder weights; see docs/paper_reproduction.md.",
+  "files": [
+    "table_2_model_family_comparison.csv",
+    "table_3_technical_shift_robustness.csv",
+    "table_4_intervention_progression.csv",
+    "table_5_shift_identification.json",
+    "table_6_safety_policy_outcomes.csv",
+    "external_and_breadth_summary.json"
+  ]
+}

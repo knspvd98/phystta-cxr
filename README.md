@@ -21,7 +21,7 @@
 
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
 
-This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). The current experiments and configurations postdate the publication.
+This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). Archived snapshots of the published tables live in [`results/published_vestnik_kazatk_2026/`](results/published_vestnik_kazatk_2026/manifest.json), and [the paper reproduction guide](docs/paper_reproduction.md) maps Tables 2–6 and Figures 2–5 to exact configs and data/weight prerequisites. The portable workbench and bounded benchmark postdate the publication.
 
 | Representations & CI whiskers | Calibration & reliability |
 | :---: | :---: |
@@ -93,6 +93,7 @@ python scripts/build_data_index.py \
 
 Splits are grouped by patient. The pipeline records fingerprints for the model, preprocessing, configuration, index, and eraser. External evaluation keeps thresholds and policies fixed.
 
+- [Paper reproduction guide](docs/paper_reproduction.md)
 - [Pipeline data flow](docs/dataflow_map.md)
 - [Technical shift definitions](docs/shift_physics_semantics.md)
 - [Artifact and provenance checks](docs/reprovenance_contract.md)

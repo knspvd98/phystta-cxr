@@ -73,7 +73,10 @@ class DatasetIndexBuilder:
             if col not in meta.columns and not src.labels_from_findings_col:
                 raise KeyError(f"{src.name}: missing label column {col}")
 
-        label_schema = LabelSchema(labels=src.label_cols)
+        label_schema = LabelSchema(
+            labels=src.label_cols,
+            missing_policy=getattr(src, "missing_label_policy", "zero"),
+        )
         if src.labels_from_findings_col and src.labels_from_findings_col in meta.columns:
             labels = self._expand_labels_from_findings(meta[src.labels_from_findings_col], src.label_cols, src.label_delim)
         else:

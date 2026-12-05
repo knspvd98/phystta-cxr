@@ -1,0 +1,243 @@
+# Unified reproduction contract for the published Vestnik KazATK (2026) study:
+# "Reliability and Decision Support of Artificial Intelligence in Chest Radiography under Technical Image Shifts"
+# DOI: 10.52167/1609-1817-2026-144-3-300-312
+#
+# Replaces historical configs/representation_surgery_2026_paper.yaml (which referenced an absent
+# mini_index.csv and placeholder intensity_grid: [0.0]). Set data.sources[0] paths to your local
+# credentialed MIMIC-CXR-JPG checkout before executing scripts/run_public_mainline.py.
+
+data:
+  sources:
+    - name: mimic
+      root: ./data/mimic_cxr_jpg
+      metadata_csv: ./data/mimic_cxr_jpg/mimic-cxr-2.0.0-chexpert.csv
+      extra_metadata_csv: ./data/mimic_cxr_jpg/mimic-cxr-2.0.0-metadata.csv
+      extra_metadata_join_cols: [subject_id, study_id, dicom_id]
+      image_root: ./data/mimic_cxr_jpg
+      path_col: path
+      patient_id_col: subject_id
+      study_id_col: study_id
+      dicom_id_col: dicom_id
+      view_col: ViewPosition
+      study_date_col: StudyDate
+      study_time_col: StudyTime
+      performed_procedure_step_description_col: PerformedProcedureStepDescription
+      procedure_code_meaning_col: ProcedureCodeSequence_CodeMeaning
+      view_code_meaning_col: ViewCodeSequence_CodeMeaning
+      patient_orientation_code_meaning_col: PatientOrientationCodeSequence_CodeMeaning
+      rows_col: Rows
+      columns_col: Columns
+      missing_label_policy: zero
+      label_cols:
+        - No Finding
+        - Enlarged Cardiomediastinum
+        - Cardiomegaly
+        - Lung Opacity
+        - Lung Lesion
+        - Edema
+        - Consolidation
+        - Pneumonia
+        - Atelectasis
+        - Pneumothorax
+        - Pleural Effusion
+        - Pleural Other
+        - Fracture
+        - Support Devices
+  split_fractions:
+    train_head: 0.45
+    val_head: 0.05
+    train_eraser: 0.20
+    calib: 0.10
+    eval: 0.20
+  split_group_key: global_patient_id
+  head_split: train_head
+  head_val_split: val_head
+  eraser_split: train_eraser
+  calib_split: calib
+  eval_split: eval
+  index_dir: ./data_indexes/vestnik_kazatk_2026_repro
+  cache_dir: ./cache/vestnik_kazatk_2026_repro
+
+model:
+  architecture: clip-vit-base-patch32
+  family: transformer
+  num_classes: 14
+  use_medical_pretrain: true
+  encoder:
+    encoder_source: hf_clip_or_vit
+    model_id: openai/clip-vit-base-patch32
+    revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+    head_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_base_head.pt
+    head_meta_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_base_head.meta.json
+    input_adapter:
+      repeat_to_3: true
+      image_size: 224
+      mean: [0.48145466, 0.4578275, 0.40821073]
+      std: [0.26862954, 0.26130258, 0.27577711]
+  encoder_profiles:
+    - name: baseline_cnn_resnet50
+      encoder:
+        encoder_source: baseline_cnn
+        architecture: resnet50
+        pretrained: false
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/resnet50.pt
+        head_attr: head
+        input_adapter: {repeat_to_3: false, image_size: 224, mean: [0.5], std: [0.5]}
+    - name: baseline_cnn
+      encoder:
+        encoder_source: baseline_cnn
+        architecture: densenet121
+        pretrained: false
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/densenet121.pt
+        head_attr: head
+        input_adapter: {repeat_to_3: false, image_size: 224, mean: [0.5], std: [0.5]}
+    - name: hf_vit
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: google/vit-base-patch16-224-in21k
+        revision: b4569560a39a0f1af58e3ddaf17facf20ab919b0
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/vit_base_head.pt
+        input_adapter: {repeat_to_3: true, image_size: 224, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5]}
+    - name: hf_vit_large
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: google/vit-large-patch16-224-in21k
+        revision: 9f4f4e29d2396a3d9dbe4f0b4bba6d5ab6f2df8d
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/vit_large_head.pt
+        input_adapter: {repeat_to_3: true, image_size: 224, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5]}
+    - name: hf_clip_or_vit
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: openai/clip-vit-base-patch32
+        revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_base_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: hf_clip_large_patch14
+      encoder:
+        encoder_source: hf_clip_or_vit
+        model_id: openai/clip-vit-large-patch14
+        revision: 63adf8b4d69b442420ca84d3f8f56f4a4dc76e36
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/clip_large_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: biomedclip_openclip
+      encoder:
+        encoder_source: openclip
+        architecture: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
+        model_id: hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/biomedclip.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/biomedclip_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+    - name: eva_x_local
+      encoder:
+        encoder_source: eva_x
+        architecture: eva02_base_patch14_224
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/eva_x_base.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/eva_x_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.485, 0.456, 0.406]
+          std: [0.229, 0.224, 0.225]
+    - name: chexfound_local
+      encoder:
+        encoder_source: chexfound
+        architecture: vit_large_patch14_dinov2.lvd142m
+        encoder_path: ./outputs/vestnik_kazatk_2026_repro/weights/chexfound.pt
+        head_path: ./outputs/vestnik_kazatk_2026_repro/heads/chexfound_head.pt
+        input_adapter:
+          repeat_to_3: true
+          image_size: 224
+          mean: [0.485, 0.456, 0.406]
+          std: [0.229, 0.224, 0.225]
+
+intervention:
+  shift_types:
+    - heel
+    - scatter
+    - exposure
+    - poisson
+    - exposure_poisson
+    - motion_blur
+    - mixed
+  intensity_grid: [0.0, 0.2, 0.4, 0.6]
+  mixed_profiles:
+    - name: scatter_heel
+      components:
+        scatter: 0.6
+        heel: 0.3
+    - name: exposure_poisson
+      components:
+        exposure: 0.4
+        poisson: 0.2
+  use_realism: true
+  realism_path: ./outputs/vestnik_kazatk_2026_repro/realism/realism_calibrator.json
+  realism_levels: [0.0, 0.5, 1.0]
+  pair_mode: temporal_same_view
+  fit_method: probe_xfit
+  probe_target: presence
+  group_key: global_patient_id
+
+eraser:
+  fit_mode: one_eraser_per_shift_family
+  task_preserve: head_subspace_soft
+  task_subspace_k: 2
+  logit_recovery_weight: 0.25
+  prob_recovery_weight: 0.05
+  clean_identity_weight: 1.0
+
+erasure_eval:
+  scenario_mode: atomic_calibrated_eval
+  split: eval
+  shift_types:
+    - heel
+    - scatter
+    - exposure
+    - poisson
+    - exposure_poisson
+    - motion_blur
+    - mixed
+  intensity_grid: [0.0, 0.2, 0.4, 0.6]
+  modes: [clinical, probing, causal_invariance, safety]
+  coverage: 0.8
+  fairness_groups: []
+
+shift_id:
+  label_space: nature
+  group_key: view_family
+  calibration: temperature
+
+safety_policy:
+  use_decision_policy: true
+  policy_variant: expected_risk_v2
+  apply_on_covariate: true
+  abstain_on_mixed: true
+  abstain_on_unknown: true
+  prevalence_action: recalibrate
+  cost_fn: 10.0
+  cost_fp: 1.0
+  coverage_budget: 0.8
+  stratify_technical: true
+  strata_keys: [view_family, procedure_context, orientation_context]
+
+runtime:
+  device: cuda
+  seed: 2026
+  deterministic: true
+  freeze_artifacts: true
+  allow_download: false
+
+output:
+  root: ./outputs/vestnik_kazatk_2026_repro
+  run_name: vestnik_kazatk_2026_mainline

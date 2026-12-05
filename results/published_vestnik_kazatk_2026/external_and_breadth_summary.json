@@ -1,0 +1,39 @@
+{
+  "provenance": "published_paper_snapshot",
+  "doi": "10.52167/1609-1817-2026-144-3-300-312",
+  "mainline_reference": {
+    "mimic_internal": {
+      "auroc": 0.838,
+      "auprc": 0.700,
+      "ece": 0.021,
+      "expected_harm": 0.083
+    },
+    "chexpert_external": {
+      "auroc": 0.815,
+      "auprc": 0.666,
+      "ece": 0.028,
+      "expected_harm": 0.088
+    },
+    "nih_chestxray14_external": {
+      "auroc": 0.789,
+      "auprc": 0.628,
+      "ece": 0.035,
+      "expected_harm": 0.099
+    }
+  },
+  "supportive_breadth": {
+    "open_data_contingency": {
+      "auroc": 0.823,
+      "auprc": 0.714,
+      "expected_risk": 0.095
+    },
+    "multisource_curve": {
+      "auroc": 0.779,
+      "auprc": 0.492
+    },
+    "vindr_followup": {
+      "auroc": 0.774,
+      "auprc": 0.593
+    }
+  }
+}

@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
+import csv
+import json
 from pathlib import Path
+from typing import Any
 
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from paper_figure_style import add_panel_label, apply_journal_style, save_figure_variants, soften_axes
 
-
-SHIFT_FAMILIES = [
-    "Clean",
-    "Heel-\nlike",
-    "Scatter-\nlike",
-    "Exposure",
-    "Poisson",
-    "Exposure+\nPoisson",
-    "Motion\nblur",
-    "Mixed\nstress",
-]
-
-AUROC = [0.846, 0.836, 0.829, 0.823, 0.819, 0.807, 0.802, 0.791]
-EXPECTED_HARM = [0.081, 0.087, 0.090, 0.095, 0.097, 0.106, 0.110, 0.118]
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PUBLISHED_SNAPSHOT_CSV = (
+    REPO_ROOT / "results" / "published_vestnik_kazatk_2026" / "table_3_technical_shift_robustness.csv"
+)
 
 LINE_COLOR = "#3f3f3f"
 MARKER_FACE = "white"
@@ -29,7 +26,71 @@ SEPARATOR_COLOR = "#cdcdcd"
 GROUP_TEXT = "#767676"
 
 
-def add_group_structure(ax: plt.Axes, y_top: float) -> None:
+def _format_shift_label(label: str) -> str:
+    replacements = {
+        "Heel-like": "Heel-\nlike",
+        "Scatter-like": "Scatter-\nlike",
+        "Exposure + Poisson": "Exposure+\nPoisson",
+        "Motion blur": "Motion\nblur",
+        "Mixed stress": "Mixed\nstress",
+    }
+    return replacements.get(label, label)
+
+
+def _pick_float(row: dict[str, Any], keys: tuple[str, ...], source: Path) -> float:
+    for key in keys:
+        if key in row and row[key] not in (None, ""):
+            return float(row[key])
+    raise ValueError(f"Row missing any of {keys} in {source}: {row}")
+
+
+def load_shift_series(path: Path) -> tuple[list[str], list[float], list[float]]:
+    """Load shift-family AUROC and expected-harm series from a CSV or JSON artifact."""
+    resolved = Path(path)
+    if not resolved.exists():
+        raise FileNotFoundError(f"Shift metrics artifact not found: {resolved}")
+
+    rows: list[dict[str, Any]]
+    if resolved.suffix.lower() == ".json":
+        payload = json.loads(resolved.read_text(encoding="utf-8"))
+        if isinstance(payload, list):
+            rows = payload
+        elif isinstance(payload, dict) and isinstance(payload.get("rows"), list):
+            rows = payload["rows"]
+        else:
+            raise ValueError(f"Unsupported JSON schema in {resolved}; expected list or {{'rows': [...]}}.")
+    else:
+        with resolved.open("r", encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+
+    if not rows:
+        raise ValueError(f"No shift rows found in {resolved}")
+
+    labels: list[str] = []
+    auroc: list[float] = []
+    expected_harm: list[float] = []
+    for row in rows:
+        label = str(
+            row.get("shift_family") or row.get("shift_type") or row.get("shift") or row.get("name") or ""
+        ).strip()
+        if not label:
+            raise ValueError(f"Row missing shift_family/shift_type/shift column in {resolved}: {row}")
+        labels.append(_format_shift_label(label))
+        auroc.append(_pick_float(row, ("auroc", "auroc_macro", "macro_auroc"), resolved))
+        expected_harm.append(_pick_float(row, ("expected_harm", "mean_expected_harm"), resolved))
+    return labels, auroc, expected_harm
+
+
+def _padded_limits(values: list[float], pad_frac: float = 0.12) -> tuple[float, float]:
+    lo = min(values)
+    hi = max(values)
+    span = max(hi - lo, 0.01)
+    return (lo - span * pad_frac, hi + span * (pad_frac * 1.4))
+
+
+def add_group_structure(ax: plt.Axes, y_top: float, n_items: int) -> None:
+    if n_items < 4:
+        return
     ax.axvspan(-0.45, 2.45, color=GROUP_SHADE, zorder=0)
     ax.axvline(2.5, color=SEPARATOR_COLOR, linewidth=0.75, linestyle=(0, (2, 2)), zorder=1)
     ax.text(
@@ -42,7 +103,7 @@ def add_group_structure(ax: plt.Axes, y_top: float) -> None:
         color=GROUP_TEXT,
     )
     ax.text(
-        5.1,
+        min(n_items - 1.0, 2.5 + (n_items - 3.0) / 2.0),
         y_top,
         "Supportive stress families",
         ha="center",
@@ -54,12 +115,13 @@ def add_group_structure(ax: plt.Axes, y_top: float) -> None:
 
 def draw_panel(
     ax: plt.Axes,
+    shift_families: list[str],
     values: list[float],
     ylabel: str,
     panel_label: str,
     ylim: tuple[float, float],
 ) -> None:
-    x = list(range(len(SHIFT_FAMILIES)))
+    x = list(range(len(shift_families)))
     ax.plot(
         x,
         values,
@@ -72,32 +134,40 @@ def draw_panel(
         markeredgewidth=0.9,
         zorder=3,
     )
-    ax.set_xlim(-0.35, len(SHIFT_FAMILIES) - 0.65)
+    ax.set_xlim(-0.35, len(shift_families) - 0.65)
     ax.set_ylim(*ylim)
     ax.set_xticks(x)
-    ax.set_xticklabels(SHIFT_FAMILIES)
+    ax.set_xticklabels(shift_families)
     ax.set_ylabel(ylabel)
     soften_axes(ax, grid_axis="y")
     add_panel_label(ax, panel_label)
     margin = (ylim[1] - ylim[0]) * 0.035
-    add_group_structure(ax, ylim[1] - margin)
+    add_group_structure(ax, ylim[1] - margin, len(shift_families))
 
 
-def build_figure(add_title: bool) -> plt.Figure:
+def build_figure(
+    shift_families: list[str],
+    auroc: list[float],
+    expected_harm: list[float],
+    *,
+    add_title: bool = True,
+) -> tuple[plt.Figure, plt.Text | None]:
     fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.45), constrained_layout=False)
     draw_panel(
         axes[0],
-        AUROC,
+        shift_families,
+        auroc,
         ylabel="AUROC",
         panel_label="A",
-        ylim=(0.786, 0.852),
+        ylim=_padded_limits(auroc),
     )
     draw_panel(
         axes[1],
-        EXPECTED_HARM,
+        shift_families,
+        expected_harm,
         ylabel="Expected harm",
         panel_label="B",
-        ylim=(0.078, 0.1215),
+        ylim=_padded_limits(expected_harm),
     )
     title_artist = None
     if add_title:
@@ -110,15 +180,52 @@ def build_figure(add_title: bool) -> plt.Figure:
     return fig, title_artist
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Build Figure 3 (reliability degradation across technical shifts) from pipeline CSV/JSON artifacts."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help="Path to shift-metrics CSV/JSON produced by a pipeline run.",
+    )
+    parser.add_argument(
+        "--published-snapshot",
+        action="store_true",
+        help="Read the archived Vestnik KazATK 2026 published table snapshot instead of a local run output.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("outputs/paper_figures/reliability_shift_degradation"),
+        help="Directory for output figure variants.",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+    if args.input is not None:
+        source_path = args.input
+    elif args.published_snapshot:
+        source_path = PUBLISHED_SNAPSHOT_CSV
+    else:
+        raise SystemExit(
+            "Provide --input <path-to-shift-metrics.csv|json> from an experiment run, "
+            "or pass --published-snapshot to render from results/published_vestnik_kazatk_2026/."
+        )
+
+    shift_families, auroc, expected_harm = load_shift_series(source_path)
     apply_journal_style()
 
-    out_dir = Path("outputs/paper_figures/reliability_shift_degradation")
+    out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     base = out_dir / "reliability_shift_degradation"
 
-    fig, title_artist = build_figure(add_title=True)
+    fig, title_artist = build_figure(shift_families, auroc, expected_harm, add_title=True)
     save_figure_variants(fig, base, title_artist=title_artist)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

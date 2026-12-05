@@ -27,6 +27,7 @@ class DatasetSourceConfig:
     label_cols: List[str] = field(default_factory=list)
     labels_from_findings_col: Optional[str] = None
     label_delim: str = "|"
+    missing_label_policy: str = "zero"  # zero | ignore
     allowed_views: Optional[List[str]] = None
     require_exists: bool = True
     domain_label: Optional[str] = None

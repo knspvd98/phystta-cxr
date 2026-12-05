@@ -1,0 +1,8 @@
+intervention_family,auroc,auprc,ece,risk_at_08_coverage,expected_harm,role
+No intervention,0.816,0.667,0.035,0.149,0.109,baseline
+Linear subspace variant,0.821,0.672,0.032,0.142,0.103,ablation
+Matrix projection variant,0.824,0.676,0.031,0.139,0.101,ablation
+Steering variant,0.832,0.689,0.026,0.126,0.091,ablation
+Hard task-preserving head-subspace,0.835,0.696,0.022,0.118,0.087,ablation
+Soft task-preserving recovery mainline,0.838,0.700,0.021,0.114,0.083,selected_mainline
+Token-aware extension,0.839,0.702,0.020,0.112,0.081,token_extension

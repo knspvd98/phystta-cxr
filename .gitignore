@@ -27,6 +27,7 @@ checkpoints/
 *.nii
 *.nii.gz
 *.csv
+!results/published_vestnik_kazatk_2026/*.csv
 *.parquet
 *.jsonl
 

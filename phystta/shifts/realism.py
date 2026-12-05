@@ -80,7 +80,7 @@ class RealismCalibrator:
         else:
             mapped = np.interp(targets, synth_medians_iso, intensities_sorted)
 
-        mapped = [float(x) for x in mapped]
+        mapped = [0.0 if float(lv) <= 0.0 else float(x) for lv, x in zip(realism_levels, mapped)]
         diffs = np.diff(sorted(mapped)) if len(mapped) > 1 else np.array([], dtype=float)
         curve_diffs = np.diff(synth_medians_iso) if len(synth_medians_iso) > 1 else np.array([], dtype=float)
         mapped_margin = float(np.min(np.abs(diffs))) if diffs.size else float("inf")

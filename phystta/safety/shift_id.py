@@ -10,6 +10,14 @@ import pandas as pd
 from ..shifts.shift_simulators import dirichlet_label_shift_indices, patient_mix_shift_indices
 
 
+def _pairwise_sq_dists(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    a64 = np.asarray(a, dtype=np.float64)
+    b64 = np.asarray(b, dtype=np.float64)
+    sq_a = np.sum(a64 * a64, axis=1, keepdims=True)
+    sq_b = np.sum(b64 * b64, axis=1, keepdims=True).T
+    return np.maximum(sq_a + sq_b - 2.0 * (a64 @ b64.T), 0.0)
+
+
 def energy_distance(x: np.ndarray, y: np.ndarray, max_samples: int = 1000) -> float:
     rng = np.random.default_rng(2024)
     if len(x) > max_samples:
@@ -17,7 +25,7 @@ def energy_distance(x: np.ndarray, y: np.ndarray, max_samples: int = 1000) -> fl
     if len(y) > max_samples:
         y = y[rng.choice(len(y), max_samples, replace=False)]
     def _mean_dist(a, b):
-        return np.mean(np.linalg.norm(a[:, None, :] - b[None, :, :], axis=-1))
+        return float(np.mean(np.sqrt(_pairwise_sq_dists(a, b))))
     return float(_mean_dist(x, y) - 0.5 * _mean_dist(x, x) - 0.5 * _mean_dist(y, y))
 
 
@@ -58,12 +66,11 @@ def rbf_mmd(x: np.ndarray, y: np.ndarray, gamma: Optional[float] = None, max_sam
     if gamma is None:
         # median heuristic
         z = np.concatenate([x, y], axis=0)
-        dists = np.linalg.norm(z[:, None, :] - z[None, :, :], axis=-1)
-        med = np.median(dists)
-        gamma = 1.0 / max(med ** 2, 1e-8)
-    Kxx = np.exp(-gamma * np.linalg.norm(x[:, None, :] - x[None, :, :], axis=-1) ** 2)
-    Kyy = np.exp(-gamma * np.linalg.norm(y[:, None, :] - y[None, :, :], axis=-1) ** 2)
-    Kxy = np.exp(-gamma * np.linalg.norm(x[:, None, :] - y[None, :, :], axis=-1) ** 2)
+        med_sq = float(np.median(_pairwise_sq_dists(z, z)))
+        gamma = 1.0 / max(med_sq, 1e-8)
+    Kxx = np.exp(-gamma * _pairwise_sq_dists(x, x))
+    Kyy = np.exp(-gamma * _pairwise_sq_dists(y, y))
+    Kxy = np.exp(-gamma * _pairwise_sq_dists(x, y))
     return float(Kxx.mean() + Kyy.mean() - 2 * Kxy.mean())
 
 

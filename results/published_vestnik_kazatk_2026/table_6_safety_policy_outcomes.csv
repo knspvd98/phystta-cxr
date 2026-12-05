@@ -1,0 +1,6 @@
+policy_line,coverage,abstain_rate,ece,risk_at_coverage,expected_harm,regret,role
+Static inference,0.850,0.000,0.029,0.121,0.104,0.024,static
+Legacy selective rule,0.670,0.180,0.031,0.136,0.101,0.021,sequence
+Expected-risk line,0.820,0.030,0.026,0.104,0.087,0.006,sequence
+Expected-harm-aware line,0.830,0.015,0.024,0.099,0.082,0.002,final
+Oracle-like upper bound,0.836,0.011,0.023,0.097,0.080,0.000,oracle
