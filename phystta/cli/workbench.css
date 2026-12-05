@@ -76,6 +76,7 @@ a:hover { color: var(--ink) }
 .command-feedback > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .command-feedback button { font-size: 15px; min-height: 20px; padding: 0 5px }
 .inline-error { color: var(--unfavourable) }
+select::picker-icon { display: none }
 .picker { position: relative; display: inline-flex; min-width: 0 }
 .picker::after { content: ""; position: absolute; right: 9px; top: 50%; transform: translateY(-68%) rotate(45deg); width: 5px; height: 5px; border: solid var(--secondary); border-width: 0 1px 1px 0; pointer-events: none }
 .picker select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 50px; height: 28px; padding: 2px 24px 2px 8px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--elevated); text-overflow: ellipsis; font-size: 12px }
@@ -114,7 +115,6 @@ a:hover { color: var(--ink) }
 .data-table tr[data-method-row] { height: 37px; cursor: pointer }
 .data-table tr[data-method-row]:not(.selected):hover { background: var(--row-hover) }
 .data-table tr.selected { background: var(--row-selected) }
-.data-table tr.selected th:first-child { box-shadow: inset 2px 0 0 var(--accent-coral) }
 .data-table tr.selected .method-select, .data-table tr.selected .metric-main { font-weight: 500 }
 .method-dot { width: 6px; height: 6px; flex: 0 0 6px; fill: none; stroke: var(--series-color); stroke-width: 1.5 }
 .method-select[aria-pressed="true"] .method-dot { fill: var(--series-color) }
