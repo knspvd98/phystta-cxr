@@ -7,15 +7,11 @@
     <text x="46" y="132" font-size="56" font-weight="500" letter-spacing="-1.6" fill="#F2F4F7">PhysTTA-CXR</text>
     <text x="48" y="168" font-size="19" font-weight="400" fill="#98A0AD">Reliability under technical acquisition and processing shifts</text>
   </g>
-  <!-- Hairline-adopted isometric 3-plate radiograph stack -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(888, 22)">
-    <!-- Plate 1 (clean reference, bottom) -->
     <path d="M56 138 L142 95 L228 138 L142 181 Z" fill="#111316" stroke="#3B4252" stroke-width="1.4"/>
     <path d="M64 138 L142 99 L220 138" stroke="#262B34" stroke-width="1"/>
-    <!-- Plate 2 (shifted exposure, middle) -->
     <path d="M56 108 L142 65 L228 108 L142 151 Z" fill="#111316" stroke="#646C79" stroke-width="1.5"/>
     <path d="M64 108 L142 69 L220 108" stroke="#2D3340" stroke-width="1"/>
-    <!-- Plate 3 (task-preserving measurement plate, top — single coral highlight) -->
     <path d="M56 76 L142 33 L228 76 L142 119 Z" fill="#111316" stroke="#F97066" stroke-width="1.8"/>
     <path d="M66 76 L142 38 L218 76" stroke="#444C5C" stroke-width="1"/>
     <path d="M104 66 L154 91 M118 59 L168 84 M132 52 L182 77" stroke="#98A0AD" stroke-width="1.2"/>

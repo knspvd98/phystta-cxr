@@ -531,8 +531,6 @@ function render({focus=document.activeElement?.dataset.focus, headingFocus=false
   else if (focus) focusNamed(focus);
 }
 
-/* Hairline-adopted isometric 3-plate radiograph stack (derived from docs/assets/header.svg)
-   for unavailable/empty diagnostic figure slots. Runs strictly inline under CSP default-src 'none'. */
 let disposeHairlines = [];
 function mountRadiographPlates() {
   for (const fn of disposeHairlines) fn();
