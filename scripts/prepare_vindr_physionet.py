@@ -70,18 +70,15 @@ def _normalize_age(value) -> str:
     return match.group(1)
 
 
-def _read_dicom_metadata(path: Path, image_id: str) -> dict[str, str]:
+def _read_dicom_metadata(path: Path) -> dict[str, str]:
     try:
         import pydicom
-    except Exception:
-        return {
-            "patient_id": image_id,
-            "age": "",
-            "sex": "",
-            "view_position": "",
-        }
+    except Exception as exc:
+        raise RuntimeError("pydicom is required to extract reliable VinDr patient IDs from DICOM metadata") from exc
     ds = pydicom.dcmread(str(path), stop_before_pixels=True, force=True)
-    patient_id = str(getattr(ds, "PatientID", "") or image_id)
+    patient_id = str(getattr(ds, "PatientID", "") or "").strip()
+    if not patient_id:
+        raise ValueError(f"DICOM has no PatientID; cannot assign a patient-level split for {path.name}")
     return {
         "patient_id": patient_id,
         "age": _normalize_age(getattr(ds, "PatientAge", "")),
@@ -139,7 +136,7 @@ def prepare_vindr_physionet_train_csv(
             if existing_only:
                 continue
             raise
-        meta = _read_dicom_metadata(image_path_abs, str(image_id))
+        meta = _read_dicom_metadata(image_path_abs)
         labels = {label: 0.0 for label in VINDR_LABELS}
         for raw_labels in group["labels"].tolist():
             for label in _parse_labels(raw_labels):

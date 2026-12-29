@@ -281,7 +281,7 @@ class EncoderFactory:
             model = CNNClassifier(
                 arch,
                 num_classes=cfg.model.num_classes,
-                in_chans=cfg.model.in_chans,
+                in_chans=3 if adapter and ia.repeat_to_3 and not use_medical else cfg.model.in_chans,
                 pretrained=pretrained,
                 dropout=cfg.model.dropout,
                 use_medical_pretrain=use_medical,

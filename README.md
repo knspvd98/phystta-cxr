@@ -29,6 +29,21 @@ This repository extends the published [chest radiography reliability study](http
 
 The workbench views show the deduplicated 621-image PneumoniaMNIST evaluation. [Paired benchmark guide](docs/bounded_benchmark.md) · [Design specification](docs/DESIGN_SPEC.md)
 
+## External evaluation
+
+On the 3,000-image VinDr-CXR test split, v5 placed **152 of 176** images labelled Nodule/Mass in the first 600 reviews. The v4 ranking placed 131 there. The paired difference was 11.9 percentage points (95% bootstrap interval 5.9 to 18.3).
+
+| Model | AUROC | Average precision | Positives in first 600 |
+| --- | ---: | ---: | ---: |
+| v4 | 0.8842 | 0.4418 | 131 |
+| v5 | 0.9334 | 0.5439 | 152 |
+| Frozen backbone, 37 × 37 patches | 0.9121 | 0.4589 | 151 |
+| LoRA, 37 × 37 patches | 0.9165 | 0.4857 | 148 |
+
+The last two rows come from a separate, single-seed comparison. The difference in recall for LoRA minus frozen was −1.7 percentage points (95% interval −5.4 to 2.6). For pneumothorax, v5 placed 17 of 18 positives in the first 600, compared with 18 for v4.
+
+[Evaluation protocol, limitations and aggregate results](results/external_validation/README.md)
+
 ## What it evaluates
 
 | Question | Evaluation |
