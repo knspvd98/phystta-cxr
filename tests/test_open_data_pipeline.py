@@ -185,6 +185,7 @@ def test_open_data_index_has_canonical_labels_and_fills_missing_values(tmp_path:
                 age_col="age",
                 sex_col="sex",
                 label_cols=labels,
+                missing_label_policy="ignore",
             ),
             DatasetSourceConfig(
                 name="nih_chestxray14",
@@ -198,6 +199,7 @@ def test_open_data_index_has_canonical_labels_and_fills_missing_values(tmp_path:
                 age_col="age",
                 sex_col="sex",
                 label_cols=labels,
+                missing_label_policy="ignore",
             ),
         ],
         label_cols=labels,

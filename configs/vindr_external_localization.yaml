@@ -12,7 +12,7 @@ data:
       metadata_csv: /workspace/data/vindr_cxr/train.csv
       image_root: /workspace/data/vindr_cxr
       path_col: image_id
-      patient_id_col: image_id
+      patient_id_col: patient_id
       label_cols:
         - Aortic enlargement
         - Atelectasis

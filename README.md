@@ -3,6 +3,8 @@
 </p>
 
 <p align="center">
+  <a href="#vindr-cxr-results">Results</a> &nbsp;·&nbsp;
+  <a href="#reproduce-the-vindr-cxr-comparison">Reproduce</a> &nbsp;·&nbsp;
   <a href="https://knspvd98.github.io/phystta-cxr/">Live workbench</a> &nbsp;·&nbsp;
   <a href="#what-it-evaluates">Evaluation scope</a> &nbsp;·&nbsp;
   <a href="#getting-started">Quick start</a> &nbsp;·&nbsp;
@@ -17,9 +19,47 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-687a87?style=flat-square" alt="MIT License"></a>
 </p>
 
-[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
-
 PhysTTA studies how chest X-ray models behave when acquisition or image processing changes. It applies controlled image shifts, measures how much acquisition information the model retains, and checks whether reducing that information changes performance on the clinical task.
+
+## VinDr-CXR results
+
+On the [VinDr-CXR test split](https://physionet.org/content/vindr-cxr/1.0.0/), v5 ranked **152 of 176** images with a Nodule/Mass annotation in the first 600 of 3,000 reviews. That is **86.4% recall** at 20% capacity, compared with 74.4% for v4. The paired difference was **+11.9 percentage points** (95% bootstrap interval +5.9 to +18.3).
+
+| Model | AUROC | Average precision | Positives in first 600 |
+| --- | ---: | ---: | ---: |
+| v4 | 0.8842 | 0.4418 | 131 |
+| v5 | **0.9334** | **0.5439** | **152** |
+| Frozen backbone, 37 × 37 patches | 0.9121 | 0.4589 | 151 |
+| LoRA, 37 × 37 patches | 0.9165 | 0.4857 | 148 |
+
+The last two rows are from a separate single-seed experiment. LoRA changed recall by −1.7 percentage points relative to the frozen backbone (95% interval −5.4 to +2.6). For pneumothorax, v5 ranked 17 of 18 positives in the first 600, compared with 18 for v4. The bootstrap groups images by pixel hash because patient IDs were unavailable.
+
+[VinDr-CXR metrics](results/external_validation/vindr_v4_v5.json) · [NIH comparison on 1,550 images](results/external_validation/nih_paired.json) · [Protocol and limitations](results/external_validation/README.md)
+
+## Reproduce the VinDr-CXR comparison
+
+With the original prediction file and the two VinDr-CXR test annotation files, run this from the repository root. Set `PREDICTIONS` to the local JSON file and `VINDR` to the dataset root. This calculation needs no GPU.
+
+```sh
+python -m pip install -e .
+python scripts/evaluate_vindr_queue.py \
+  --predictions "$PREDICTIONS" \
+  --sha256 476f76739c4a7504e436a650040dba76166a18d2e87ccbd10c609e21c61db97a \
+  --labels "$VINDR/annotations/image_labels_test.csv" \
+  --boxes "$VINDR/annotations/annotations_test.csv"
+```
+
+For fresh predictions, use CUDA, the local RAD-DINO and BiomedCLIP caches, and a `MODELS` directory containing `cxr_v4_perclass_dual_head.pt` and `cxr_v5_lora37_best.pt`. The runner checks both checkpoints and the dataset checksums before scoring. The repository contains aggregate results. The original predictions, images and weights require separate access.
+
+```sh
+python -m pip install -e '.[research]'
+python scripts/run_vindr_batched.py --vindr-root "$VINDR" \
+  --models "$MODELS" --output "$OUT/vindr"
+```
+
+## Research workbench
+
+[![Technical shifts workbench with paired chest radiographs, score differences, and AUROC by intensity](docs/assets/technical-shifts.png)](docs/assets/technical-shifts.png)
 
 This repository extends the published [chest radiography reliability study](https://doi.org/10.52167/1609-1817-2026-144-3-300-312). Archived snapshots of the published tables live in [`results/published_vestnik_kazatk_2026/`](results/published_vestnik_kazatk_2026/manifest.json), and [the paper reproduction guide](docs/paper_reproduction.md) maps Tables 2–6 and Figures 2–5 to exact configs and data/weight prerequisites. The portable workbench and bounded benchmark postdate the publication.
 
