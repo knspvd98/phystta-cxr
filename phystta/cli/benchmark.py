@@ -52,6 +52,7 @@ SHIFTS = {
               "Mixes the image with a Gaussian low-pass copy. Sigma is in input pixels."),
 }
 ARCHIVE_MD5 = "28209eda62fecd6e6a2d98b1501bb15f"
+REFERENCE_MD5 = "d6a3c71de1b945ea11211b03746c1fe1"
 ARCHIVE_DOI = "https://doi.org/10.5281/zenodo.10519652"
 
 
@@ -249,7 +250,37 @@ def png_data(image):
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def evaluated_scenarios(cohorts, encoder, model, config, case_rows):
+def example_rows(test, predictions, rows, include):
+    """Retain the fixed examples and a bounded sample of errors and flips."""
+    if not include:
+        return []
+    selected = dict.fromkeys(np.linspace(0, len(test.labels) - 1, 6, dtype=int).tolist())
+    clean = {row["method"]: predictions[row["key"]] for row in rows if row["level"] == 0}
+    for row in rows:
+        scores = predictions[row["key"]]
+        predicted = scores >= 0.5
+        wrong = predicted != test.labels
+        flipped = predicted != (clean[row["method"]] >= 0.5)
+        for mask in (wrong, flipped):
+            candidates = np.flatnonzero(mask)
+            if len(candidates):
+                index = candidates[np.argmax(np.abs(scores[candidates] - 0.5))]
+                selected[int(index)] = None
+    return list(selected)
+
+
+def reference_images(archive, test, indices):
+    if hashlib.md5(archive.read_bytes()).hexdigest() != REFERENCE_MD5:
+        raise ValueError("Expected the official 224-pixel PneumoniaMNIST archive.")
+    with np.load(archive, allow_pickle=False) as data:
+        pixels = data["test_images"]
+        labels = data["test_labels"].reshape(-1)
+        if pixels.shape != (624, 224, 224) or not np.array_equal(labels[test.ids], test.labels):
+            raise ValueError("Reference split does not match the model inputs.")
+        return [png_data(torch.from_numpy(pixels[test.ids[i]][None].astype(np.float32) / 255)) for i in indices]
+
+
+def evaluated_scenarios(cohorts, encoder, model, config):
     train, val, test = (cohorts[name] for name in ("train", "val", "test"))
     if len(train.labels) > config["max_probe_training_images"]:
         probe_rng = np.random.default_rng(config["seed"])
@@ -258,7 +289,6 @@ def evaluated_scenarios(cohorts, encoder, model, config, case_rows):
     source_clean = model.predict_proba(test_clean)[:, 1]
     weight, bias = model.coef_[0], float(model.intercept_[0])
     predictions, representations, rows = {}, {}, []
-    images = {}
     clusters = np.unique(test.groups)
     group_index = {str(group): np.flatnonzero(test.groups == group) for group in clusters}
     rng = np.random.default_rng(config["seed"])
@@ -288,7 +318,6 @@ def evaluated_scenarios(cohorts, encoder, model, config, case_rows):
                 length = int(round(params["motion_kernel_px"]))
                 params["applied_kernel_px"] = length if length % 2 else length + 1
             key_base = f"{family}_{int(level * 100):03d}"
-            images[key_base] = [png_data(shifted[i]) for i in case_rows]
             for method in METHODS:
                 edit = edits["source" if method == "entropy" else method]
                 shape = views.shape
@@ -321,10 +350,9 @@ def evaluated_scenarios(cohorts, encoder, model, config, case_rows):
                     "nuisance": nuisance_auc, "support": {"rows": len(p), "positives": int(test.labels.sum()),
                                                          "clusters": len(clusters)},
                     "representation_key": f"{key_base}_source" if method == "entropy" else key,
-                    "example_predictions": p[case_rows].tolist(),
                     **curves(p, test.labels, sensitivity),
                 })
-    return rows, predictions, representations, images
+    return rows, predictions, representations
 
 
 def controlled_monitor(seed):
@@ -358,6 +386,11 @@ def run(args):
               "shifts": args.shift or list(SHIFTS), "levels": list(LEVELS), "development_fit_level": FIT_LEVEL,
               "resamples": args.resamples, "confidence_bins": 10, "threshold": 0.5,
               "memo_learning_rate": 0.05, "projection_basis_rank": 1, "max_probe_training_images": 768, "include_examples": args.include_examples}
+    if args.evidence_dir:
+        reports = {key: args.evidence_dir / f"{key}.json" for key in ("nih_paired", "vindr_v4_v5", "frozen_lora")}
+        config["external_report_hashes"] = {key: sha256_file(path) for key, path in reports.items()}
+    if args.reference_archive:
+        config["reference_sha256"] = sha256_file(args.reference_archive)
     print("Validating source, labels and cohort splits", flush=True)
     cohorts, dataset, encoder = load_cohorts(args.profile, args.seed, args.archive)
     cohort_summary = {}
@@ -366,14 +399,22 @@ def run(args):
                                 "clusters": len(np.unique(cohort.groups)),
                                 "fingerprint": digest(cohort.images.numpy(), cohort.labels, cohort.groups, cohort.ids)}
     test = cohorts["test"]
-    case_rows = np.linspace(0, len(test.labels) - 1, 6, dtype=int).tolist() if (
-        args.profile == "cpu" or args.include_examples) else []
     print("Fitting source head and selecting regularization on validation", flush=True)
     model, val_scores = fit_source(cohorts["train"], cohorts["val"], encoder, args.seed)
     model_name = ("Profile dispersion logistic regression" if args.profile == "cpu"
                   else "2 × 2 pooled-pixel logistic regression")
     config["source_model"] = {"name": model_name, "C": model.C, "validation_brier": val_scores}
-    rows, predictions, representations, images = evaluated_scenarios(cohorts, encoder, model, config, case_rows)
+    rows, predictions, representations = evaluated_scenarios(cohorts, encoder, model, config)
+    case_rows = example_rows(test, predictions, rows, args.profile == "cpu" or args.include_examples)
+    images = {}
+    for row in rows:
+        row["example_predictions"] = predictions[row["key"]][case_rows].tolist()
+        if case_rows and row["scenario"] not in images:
+            shifted = shifted_images(test.images[case_rows], row["shift"], row["level"])
+            images[row["scenario"]] = [png_data(image) for image in shifted]
+    if args.reference_archive:
+        dataset["reference_sha256"] = sha256_file(args.reference_archive)
+        images["reference_224"] = reference_images(args.reference_archive, test, case_rows)
     code = repo_fingerprint()
     template = workbench_template()
     code["workbench_template_sha256"] = hashlib.sha256(template.encode("utf-8")).hexdigest()
@@ -392,11 +433,14 @@ def run(args):
                   "code": {key: value for key, value in code.items() if key != "repo_root"},
                   "methods": METHODS, "shifts": {key: {"name": SHIFTS[key][1], "description": SHIFTS[key][2]}
                                                for key in config["shifts"]},
-                  "cases": [int(test.ids[i]) for i in case_rows], "images": images, "rows": rows,
+                  "cases": [int(test.ids[i]) for i in case_rows], "case_labels": test.labels[case_rows].tolist(),
+                  "images": images, "rows": rows,
                   "monitor": controlled_monitor(args.seed) if args.profile == "cpu" else None}
+    if args.evidence_dir:
+        experiment["external_reports"] = {key: json.loads(path.read_text()) for key, path in reports.items()}
     print("Writing attributable results and workbench", flush=True)
     args.out.mkdir(parents=True, exist_ok=False)
-    write_result(args.out, experiment, predictions, representations, test, model, template, args.archive, protocol)
+    write_result(args.out, experiment, predictions, representations, test, model, template, args.archive, protocol, args.reference_archive)
     print(f"{run_id}  {args.out / 'index.html'}", flush=True)
 
 
@@ -406,7 +450,7 @@ def package_versions():
     return {name: version(name) for name in ("concept-erasure", "numpy", "scipy", "torch", "scikit-learn")}
 
 
-def write_result(out, experiment, predictions, representations, test, model, template, archive, protocol):
+def write_result(out, experiment, predictions, representations, test, model, template, archive, protocol, reference_archive=None):
     from .benchmark_report import write_report
 
     arrays = {"case_ids": test.ids, "group_ids": test.groups, "labels": test.labels}
@@ -428,7 +472,10 @@ def write_result(out, experiment, predictions, representations, test, model, tem
                 "pair_mode": "same image before and after controlled transformation", "protocol": protocol,
                 "figure_outputs": [name for name in assets if name.endswith(".pdf")],
                 "outputs": {name: sha256_file(out / name) for name in [*declared, "experiment.json", "index.html"]}}
-    write_reprovenance_bundle(out, artifact_manifest=manifest, input_artifact_paths={"dataset": archive})
+    inputs = {"dataset": archive}
+    if reference_archive:
+        inputs["reference"] = reference_archive
+    write_reprovenance_bundle(out, artifact_manifest=manifest, input_artifact_paths=inputs)
 
 
 def main(argv=None):
@@ -436,12 +483,16 @@ def main(argv=None):
     parser.add_argument("--profile", required=True, choices=("cpu", "pneumoniamnist"))
     parser.add_argument("--out", "--out_dir", type=Path, required=True)
     parser.add_argument("--archive", type=Path, help="Official 28×28 PneumoniaMNIST NPZ")
+    parser.add_argument("--evidence-dir", type=Path, help="Directory of aggregate NIH and VinDr-CXR reports")
+    parser.add_argument("--reference-archive", type=Path, help="Official 224×224 PneumoniaMNIST NPZ for display")
     parser.add_argument("--seed", type=int, default=31)
     parser.add_argument("--shift", choices=SHIFTS, action="append")
     parser.add_argument("--preserve-strength", type=float, default=0.75)
     parser.add_argument("--resamples", type=int, default=300)
-    parser.add_argument("--include-examples", action="store_true", help="Export six attributed public image examples")
+    parser.add_argument("--include-examples", action="store_true", help="Export attributed examples, including errors and threshold crossings")
     args = parser.parse_args(argv)
+    if args.reference_archive and (args.profile != "pneumoniamnist" or not args.include_examples):
+        parser.error("--reference-archive requires --profile pneumoniamnist --include-examples")
     if args.seed < 0 or args.resamples < 20 or not 0 <= args.preserve_strength <= 1:
         parser.error("Seed must be nonnegative, resamples at least 20, and preserve strength in [0, 1].")
     if args.archive is not None and args.profile != "pneumoniamnist":

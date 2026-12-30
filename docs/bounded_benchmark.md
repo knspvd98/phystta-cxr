@@ -18,10 +18,15 @@ For the bounded radiograph experiment, obtain the 28-pixel `pneumoniamnist.npz` 
 
 ```bash
 phystta run public-mainline -- --profile pneumoniamnist \
-  --archive /data/pneumoniamnist.npz --out outputs/pneumoniamnist --include-examples
+  --archive /data/pneumoniamnist.npz --out outputs/pneumoniamnist --include-examples \
+  --reference-archive /data/pneumoniamnist_224.npz --evidence-dir results/external_validation
 ```
 
-Pass `--shift motion_blur` or `--shift glare` to run a single family. The default tests both families at five intensities. Each output directory must be new. `--include-examples` exports six public test images and their transformed versions with attribution. CPU phantoms are included by default.
+Pass `--shift motion_blur` or `--shift glare` to run a single family. The default tests both families at five intensities. Each output directory must be new. `--include-examples` exports the six evenly spaced examples and selected errors and threshold crossings with attribution. CPU phantoms are included by default.
+
+The optional `--reference-archive` uses the official 224 × 224 file from the same [MedMNIST+ release](https://doi.org/10.5281/zenodo.10519652). The export checks the archive digest, split size and labels before matching rows by original test index. The larger image is for inspection. Both scored inputs remain 28 × 28. The filters operate on the exported examples, not the entire test set. Each method and condition contributes the highest-confidence error and the largest threshold crossing when available.
+
+The optional `--evidence-dir` embeds the aggregate reports from the [NIH and VinDr-CXR experiments](../results/external_validation/README.md). Open **Experiments** for paired estimates and **Reliability** for review counts. These reports are separate from the PneumoniaMNIST experiment. The HTML contains no private predictions or model weights.
 
 Open the generated `index.html` directly in a browser. Add another run's `experiment.json` in **Experiments** to compare compatible runs. The compatibility key binds dataset and cohort fingerprints, target, transform grid, feature pipeline and metric protocol. The two CPU commands above use a compatible cohort, and their only experimental difference is the preservation weight. The comparison table reports aggregate Brier-score differences. Within-run effects have paired intervals.
 

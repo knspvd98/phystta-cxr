@@ -14,7 +14,7 @@ const state = {
   route: "technical-shifts", run: primary.id, family: Object.keys(primary.shifts)[0],
   level: primary.config.levels.includes(.5) ? .5 : primary.config.levels[0],
   method: primary.methods.projection ? "projection" : Object.keys(primary.methods)[0],
-  caseIndex: 0, comparison: "", zoom: 1, panX: 0, panY: 0,
+  caseFilter: "all", caseIndex: 0, comparison: "", zoom: 1, panX: 0, panY: 0,
   scales: {}, reading: false, notices: [], open: new Set(),
 };
 
@@ -170,15 +170,42 @@ function intensityPlot(run, id, metric, label, width, height, inlineLegend=false
   });
 }
 
+function caseOptions(run) {
+  const row = selected(run);
+  const before = scenario(run,0).find(item=>item.method===row.method);
+  const labels = run.case_labels;
+  const threshold = run.config.threshold;
+  return run.cases.flatMap((id,i)=>{
+    const predicted = row.example_predictions[i]>=threshold;
+    const flipped = predicted !== (before.example_predictions[i]>=threshold);
+    const wrong = labels && predicted !== Boolean(labels[i]);
+    if (state.caseFilter==="wrong" && !wrong || state.caseFilter==="flipped" && !flipped) return [];
+    const outcome = wrong ? (predicted ? "FP" : "FN") : "";
+    return [[i, [`Test row ${id}`,outcome,flipped?"Flip":""].filter(Boolean).join(" · ")]];
+  });
+}
+
 function renderShifts(run) {
   const current = selected(run);
   const clean = scenario(run,0);
+  const options = caseOptions(run);
+  if (!options.some(([i])=>i===state.caseIndex)) state.caseIndex = options[0]?.[0] ?? 0;
   const reference = run.images[clean[0].scenario]?.[state.caseIndex];
   const image = run.images[current.scenario]?.[state.caseIndex];
-  const paired = run.cases.length > 0 && [reference,image].every(pngURI);
+  const paired = options.length > 0 && [reference,image].every(pngURI);
   const caseId = run.cases[state.caseIndex];
   const family = run.shifts[state.family];
-  const controls = run.cases.length ? selectControl("caseIndex","Case",run.cases.map((key,i)=>[i,`Test row ${key}`]),state.caseIndex) : "";
+  const filters = [["all","All examples"],["flipped","Decision changed"]];
+  if (run.case_labels) filters.push(["wrong","Incorrect"]);
+  const controls = run.cases.length ? selectControl("caseFilter","Cases",filters,state.caseFilter)
+    + selectControl("caseIndex","Case",options.length ? options : [["","No matches"]],state.caseIndex,!options.length) : "";
+  const preview = run.images.reference_224?.[state.caseIndex];
+  const label = run.case_labels?.[state.caseIndex];
+  const target = run.dataset.task || "Positive class";
+  const truth = label===undefined ? "Label unavailable" : label ? target : `No ${target.toLowerCase()}`;
+  const verdict = value => value>=run.config.threshold ? "Positive" : "Negative";
+  const cleanScore = clean.find(row=>row.method===state.method).example_predictions[state.caseIndex];
+  const shiftedScore = current.example_predictions[state.caseIndex];
   const viewControl = paired ? `<div class="view-control" aria-label="Paired image display"><div class="segments">
     <button type="button" data-zoom="1" data-focus="zoom-1" aria-pressed="${state.zoom===1}">Fit</button>
     <button type="button" data-zoom="2" data-focus="zoom-2" aria-pressed="${state.zoom===2}">2×</button></div>
@@ -195,10 +222,14 @@ function renderShifts(run) {
     <img alt="${esc(title)}, test row ${caseId}" src="${uri}" draggable="false"></div><figcaption>${esc(meta)}</figcaption></figure>`;
   const attribution = run.dataset.source === "https://doi.org/10.5281/zenodo.10519652"
     ? ' · <a href="https://doi.org/10.5281/zenodo.10519652">MedMNIST+</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>' : "";
-  const stage = paired ? `<div class="image-stage" data-zoom="${state.zoom}" aria-label="Paired image plates">
-    ${plate("Clean reference",reference,`Clean · ${sourceDimensions(reference)}`,"clean-plate")}
+  const stage = !options.length && run.cases.length
+    ? '<p class="aggregate-note">No matching examples for this method and intensity. Choose another filter.</p>'
+    : paired ? `<div class="image-stage" data-zoom="${state.zoom}" aria-label="Paired image plates" data-preview="${pngURI(preview)}">
+    ${pngURI(preview) ? plate("Reference only",preview,"224×224 · display","preview-plate") : ""}
+    ${plate("Clean input",reference,`Clean · ${sourceDimensions(reference)}`,"clean-plate")}
     ${plate(state.level===0 ? "Identity transform" : family.name,image,`${state.level===0 ? "Clean" : `Intensity ${fmt(state.level,2)}`} · ${state.zoom===2?"2× inspection":"Fit"}`,"shifted-plate")}
-    </div><p class="caption plate-notes">${esc(run.dataset.attribution || "Synthetic stripe phantom · held-out simulated patient.")}${attribution}</p>`
+    </div><p class="case-summary">Label: <strong>${esc(truth)}</strong> · ${esc(run.methods[state.method])}: ${verdict(cleanScore)} → ${verdict(shiftedScore)} at ${fmt(run.config.threshold,2)}</p>
+    <p class="caption plate-notes">${pngURI(preview) ? "Only the 28×28 inputs were scored. The 224×224 view is for inspection. " : ""}${esc(run.dataset.attribution || "Synthetic stripe phantom · held-out simulated patient.")}${attribution}</p>`
     : `<p class="aggregate-note">${run.cases.length ? "Paired images unavailable for this condition." : "Image examples omitted at export."}
        Cohort AUROC is shown below.</p>`;
   const scores = scenario(run).map(row=>{
@@ -206,10 +237,10 @@ function renderShifts(run) {
     const data = paired ? [before.example_predictions[state.caseIndex],row.example_predictions[state.caseIndex]]
       : [before.metrics.auroc.value,row.metrics.auroc.value];
     const delta = data.every(Number.isFinite) ? data[1]-data[0] : null;
-    return dataRow(run.methods[row.method],[...data.map(value=>numberCell(value,4,"—")),deltaValue(delta,delta>0 ? "favourable" : "unfavourable")],
+    return dataRow(run.methods[row.method],[...data.map(value=>numberCell(value,4,"—")),deltaValue(delta,"")],
       {method:row.method,selectable:true,active:row.method===state.method});
   });
-  const comparisonTitle = paired ? "Positive-class scores" : "Cohort discrimination";
+  const comparisonTitle = paired ? `${target} scores` : "Cohort discrimination";
   const cols = [["Method",false],[paired ? "Clean" : "Clean AUROC",true],[paired ? "Shifted" : "Shifted AUROC",true],["Δ",true]];
   const transform = `<section class="transform">${paneHeader("Applied transform")}
       <div class="transform-details"><p class="caption">${esc(state.level===0 ? "Matched clean input." : family.description)}</p>
@@ -227,10 +258,11 @@ function renderShifts(run) {
 
 function renderRepresentations(run) {
   const chosen = selected(run);
-  const cols = [["Method",false],["Linear AUROC",true],["RBF AUROC",true],["Feature RMS",true],["Δ Brier / 95% CI",true]];
+  const cols = [["Method",false],["Task Δ AUROC",true],["Linear AUROC",true],["RBF AUROC",true],["Feature RMS",true],["Δ Brier / 95% CI",true]];
   const measured = scenario(run);
   const domain = columnDomain(measured,"delta_brier",true);
   const rows = measured.map(row=>dataRow(run.methods[row.method],[
+    deltaValue(row.metrics.delta_auroc?.value,"",4),
     numberCell(row.nuisance?.linear,3,"—"),numberCell(row.nuisance?.rbf,3,"—"),numberCell(row.distortion_rms,4,"—"),
     metricCell(row.metrics.delta_brier,{domain,method:row.method,delta:true}),
   ],{method:row.method,selectable:true,active:row.method===state.method}));
@@ -245,7 +277,7 @@ function renderRepresentations(run) {
     <div class="representations-composition">
     <section class="panel method-pane">${paneHeader("Method comparison",`<span class="caption mono">${countText(chosen.support.rows)} paired observations</span>`)}
       ${table(cols,rows,{label:"Representation method comparison",className:"method-table"})}
-      <p class="caption table-context">${methodNote} Δ Brier compares to source. Feature RMS is in source units. CI tracks share a scale.</p></section>
+      <p class="caption table-context">${methodNote} Task Δ AUROC and Δ Brier compare with the frozen source at the same intensity. Feature RMS is in source units. CI tracks share a scale.</p></section>
       ${chart({id:"probe",title:"Nuisance decodability",series:probes,width:610,height:245,xLabel:"Transform intensity",xKey:"Intensity",yLabel:"Probe AUROC",
         xTicks:run.config.levels,severity:true,active:state.level,reference:.5,referenceLabel:"0.50 chance",stableLegend:true,
         unavailable:state.method==="entropy" ? "No shift-decoding probe for linear-head MEMO" : "No measured nuisance results.",
@@ -269,6 +301,55 @@ function calibrationPoints(calibration) {
 function disclosure(id, title, body) {
   return `<details class="disclosure" data-disclosure="${id}" ${state.open.has(id) ? "open" : ""}>
     <summary data-focus="details-${id}">${esc(title)}</summary>${body}</details>`;
+}
+
+function externalQueues() {
+  const evidence = primary.external_reports;
+  if (!evidence) return "";
+  const results = evidence.vindr_v4_v5;
+  const rows = [];
+  for (const label of ["Nodule/Mass","Abnormal","Pleural effusion","Pneumothorax"]) {
+    const entry = results[label];
+    for (const [index,slots] of [600,300].entries()) {
+      const values = ["v4","v5"].flatMap(model=>{
+        const found = Math.round(entry[model].recall[index]*entry.positives);
+        return [countText(found), countText(entry.positives-found)];
+      });
+      const delta = 100*(entry.v5.recall[index]-entry.v4.recall[index]);
+      rows.push(dataRow(label,[countText(entry.positives),`${slots} (${index?10:20}%)`,...values,deltaValue(delta,"",1)]));
+    }
+  }
+  const columns = ["Finding","Positive","Reviews","v4 found","v4 missed","v5 found","v5 missed","Δ recall (pp)"];
+  return `<section class="panel report-section" id="external-queues">
+    ${paneHeader("VinDr-CXR · Review queues",'<span class="caption">3,000 images · separate rankings by finding</span>')}
+    ${table(columns.map((name,i)=>[name,i>0]),rows,{label:"VinDr-CXR review queues"})}
+    <p class="caption table-context">Missed means outside the review quota. Nodule/Mass uses the larger of the two scores. The paired 95% interval for the v5 − v4 recall difference at 20% is ${ciText(results["Nodule/Mass"].delta_ci[0].map(x=>100*x),1)} percentage points. Resampling used pixel hashes.</p>
+  </section>`;
+}
+
+function externalComparisons() {
+  const evidence = primary.external_reports;
+  if (!evidence) return "";
+  const columns = ["Finding","Images","Positive","v4 AUROC","v5 AUROC","Δ AUROC (95% CI)","v4 AP","v5 AP","Δ AP (95% CI)"];
+  const rows = ["exp810","exp609"].flatMap(panel=>Object.entries(evidence.nih_paired[panel]).map(([label,m])=>{
+    const difference = key=>`${deltaValue(m["delta_"+key],"",4)} <small class="interval">${ciText(m["delta_"+key+"_ci95"],4)}</small>`;
+    return dataRow(label,[countText(m.n),countText(m.positives),numberCell(m.v4_auroc,4),numberCell(m.v5_auroc,4),
+      difference("auroc"),numberCell(m.v4_ap,4),numberCell(m.v5_ap,4),difference("ap")]);
+  }));
+  const ablation = evidence.frozen_lora.vindr_ablation["Nodule/Mass"];
+  const ranking = evidence.vindr_v4_v5["Nodule/Mass"];
+  const compare = [["v4",ranking.v4],["v5",ranking.v5],["Frozen",ablation.frozen],["LoRA",ablation.lora]]
+    .map(([name,m])=>dataRow(name,[numberCell(m.auc,4),numberCell(m.ap,4),numberCell(m.brier,4),
+      ...m.recall.map(r=>`${Math.round(r*ranking.positives)} / ${ranking.positives}`)]));
+  return `<section class="panel report-section">
+    ${paneHeader("NIH · v4 versus v5",'<span class="caption">1,550 images · patient bootstrap</span>')}
+    ${table(columns.map((name,i)=>[name,i>0]),rows,{label:"NIH paired evaluation"})}
+    <p class="caption table-context">The 810-image panel covers all findings. The additional 740 images have independent patient IDs and pneumothorax labels.</p>
+  </section><section class="panel report-section">
+    ${paneHeader("VinDr-CXR · Nodule/Mass",'<a href="#reliability" data-queues>Review queues</a>')}
+    ${table(["Model","AUROC","AP","Brier","First 600","First 300"].map((name,i)=>[name,i>0]),compare,{label:"VinDr-CXR model comparison"})}
+    <p class="caption table-context">Frozen and LoRA are a separate single-seed comparison on the same test split. The first epoch’s augmentations repeated in both arms. The paired recall difference at 20% had a 95% interval of ${ciText(ablation.delta_recall_lora_minus_frozen_ci95[0].map(x=>x*100),1)} percentage points.</p>
+  </section>`;
 }
 
 function renderReliability(run) {
@@ -306,7 +387,7 @@ function renderReliability(run) {
      <ul class="scope-list">${run.dataset.limitations.map(item=>`<li>${esc(item)}</li>`).join("")}</ul>`);
   const readouts = `<dl class="telemetry" aria-label="Selected method telemetry">${telemetry.map(([key,value])=>
     `<div><dt${key==="Entropy" ? ' title="Mean predictive entropy"' : ""}>${key}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
-  return `${workspaceStart("Reliability",familyControl(run)+stations(run)+methodControl(run)+readouts)}
+  return `${workspaceStart("Reliability",familyControl(run)+stations(run)+methodControl(run)+readouts+(primary.external_reports ? '<button type="button" data-queues>VinDr-CXR queues</button>' : ""))}
     <div class="work-area">
     <div class="reliability-composition">
       <section class="reliability-calibration" aria-label="Calibration evidence">
@@ -323,7 +404,7 @@ function renderReliability(run) {
     </div><section class="panel performance-pane">${paneHeader("Held-out performance",
       `<span class="caption">Paired intervals resample by ${esc(run.dataset.unit)} (${countText(chosen.support.clusters)} units). CI tracks share a scale per column.</span>`)}
       ${table(cols,rows,{label:"Held-out performance",className:"method-table"})}
-    <section class="reliability-disclosures" aria-label="Reliability details">${scope}${monitor}</section></section></div>`;
+    <section class="reliability-disclosures" aria-label="Reliability details">${scope}${monitor}</section></section>${externalQueues()}</div>`;
 }
 
 function runName(run) {
@@ -440,7 +521,7 @@ function renderExperiments(run) {
     <section class="record" aria-label="Experiment record"><section class="panel">${paneHeader(run.dataset.name,
       `<span class="caption">${esc(run.dataset.evidence)} · ${countText(run.cohorts.test.rows)} held-out observations</span>`)}
       <div class="record-controls sub-toolbar">${compareControl}${comparison?.compatibility===run.compatibility ? familyControl(run)+methodControl(run) : ""}</div>
-      ${comparisonBody}</section>${runRecord(run)}</section></div>`;
+      ${comparisonBody}</section>${externalComparisons()}${runRecord(run)}</section></div>`;
 }
 
 function supportedExperiment(run) {
@@ -453,6 +534,8 @@ function supportedExperiment(run) {
   const families = Object.keys(run.shifts);
   const methods = Object.keys(run.methods);
   if (!families.length || !methods.includes("source")) return false;
+  if (run.case_labels !== undefined && (!Array.isArray(run.case_labels) || run.case_labels.length!==run.cases.length
+    || !run.case_labels.every(y=>y===0 || y===1))) return false;
   if (run.monitor && (!Array.isArray(run.monitor.results) || !run.monitor.results.every(row=>row && typeof row==="object"))) return false;
   return families.every(family=>run.shifts[family] && run.config.levels.every(level=>methods.every(method=>
     run.rows.some(row=>row?.shift===family && row.level===level && row.method===method
@@ -527,6 +610,10 @@ function render({focus=document.activeElement?.dataset.focus, headingFocus=false
     }
   });
   mountRadiographPlates();
+  if (state.route === "reliability" && state.showQueues) {
+    state.showQueues = false;
+    requestAnimationFrame(()=>document.getElementById("external-queues")?.scrollIntoView());
+  }
   if (headingFocus) root.querySelector("h1").focus({preventScroll:true});
   else if (focus) focusNamed(focus);
 }
@@ -682,6 +769,7 @@ function setRun(id, focus) {
   if (!next || previous.id===next.id) return;
   const caseId = previous.cases[state.caseIndex];
   const sameCohort = typeof previous.cohorts.test.fingerprint==="string" && previous.cohorts.test.fingerprint===next.cohorts.test.fingerprint;
+  state.caseFilter = "all";
   state.caseIndex = sameCohort ? Math.max(0,next.cases.indexOf(caseId)) : 0;
   state.run = next.id;
   if (!Object.hasOwn(next.shifts,state.family)) state.family=Object.keys(next.shifts)[0];
@@ -799,6 +887,12 @@ fileInput.addEventListener("change",async event=>{
   render({focus:fileInput.dataset.returnFocus});
   scheduleFeedback();
   announce(state.notices.map(item=>item.message).join(" "));
+});
+
+root.addEventListener("click",event=>{
+  if (!event.target.closest("[data-queues]")) return;
+  if (state.route==="reliability") document.getElementById("external-queues")?.scrollIntoView();
+  else state.showQueues=true;
 });
 
 root.addEventListener("change",event=>{
