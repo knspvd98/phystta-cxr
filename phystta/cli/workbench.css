@@ -298,3 +298,15 @@ select::picker-icon { display: none }
   .method-pane .method-table { min-width: 524px }
   .performance-pane .method-table { min-width: 545px }
 }
+
+.image-stage[data-preview="true"] {
+  grid-template-columns: repeat(3, minmax(0, var(--specimen)));
+}
+.image-stage[data-preview="true"] .image-plate:first-child img {
+  image-rendering: auto;
+}
+.case-summary { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+@media (max-width: 620px) {
+  .image-stage[data-preview="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .image-stage[data-preview="true"] .image-plate:first-child { grid-column: 1 / -1; width: min(100%, 280px); justify-self: center; }
+}

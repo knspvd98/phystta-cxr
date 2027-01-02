@@ -28,8 +28,12 @@ def test_cpu_benchmark_exports_aligned_held_out_artifacts(tmp_path):
     assert 'font-family:"Inter";font-style:normal;font-weight:400 500' in html
     assert 'font-family:"JetBrains Mono";font-style:normal;font-weight:400 500' in html
     with np.load(out / "predictions.npz", allow_pickle=False) as predictions:
+        case_ids = predictions["case_ids"].tolist()
+        indices = [case_ids.index(i) for i in artifact["cases"]]
+        assert artifact["case_labels"] == predictions["labels"][indices].tolist()
         for row in artifact["rows"]:
             values = predictions[row["key"]]
+            np.testing.assert_allclose(row["example_predictions"], values[indices])
             assert len(values) == row["support"]["rows"] == len(predictions["group_ids"])
             assert np.isclose(((predictions["labels"] - values) ** 2).mean(), row["metrics"]["brier"]["value"])
             if row["level"] == 0:

@@ -67,7 +67,7 @@ This repository extends the published [chest radiography reliability study](http
 | :---: | :---: |
 | [![Representation comparisons with confidence-interval whiskers, nuisance probes, and Brier curves](docs/assets/representations.png)](docs/assets/representations.png) | [![Reliability with calibration, risk–coverage, view sensitivity, and held-out metrics](docs/assets/reliability.png)](docs/assets/reliability.png) |
 
-The workbench views show the deduplicated 621-image PneumoniaMNIST evaluation. [Paired benchmark guide](docs/bounded_benchmark.md) · [Design specification](docs/DESIGN_SPEC.md)
+The workbench views show the deduplicated 621-image PneumoniaMNIST evaluation. The local build can show 224 × 224 references alongside the 28 × 28 model inputs, filter errors and threshold crossings, and display the NIH and VinDr-CXR reports. [Paired benchmark guide](docs/bounded_benchmark.md) · [Design specification](docs/DESIGN_SPEC.md)
 
 ## What it evaluates
 
